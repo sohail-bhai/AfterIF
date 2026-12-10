@@ -1,0 +1,42 @@
+# API contract
+
+The FastAPI models in backend/app/schemas.py and backend/app/simulation/contracts.py generate /openapi.json. frontend/src/types.ts mirrors the response types the browser consumes. API dates are ISO calendar dates. Reporting bounds are inclusive. Monetary inputs are whole INR.
+
+| Method and path | Purpose |
+| --- | --- |
+| GET /api/health | Version, provider mode, simulation availability |
+| GET /api/metadata | Dataset, source departments, cohort floor and catalogue |
+| GET /api/overview?weeks=8 | Default period KPIs, charts and receipts. Optional from, to, department_id |
+| POST /api/chat | Message, optional conversation ID and typed context patch. Returns completed data checks, findings, charts, evidence and an optional preview ID |
+| GET /api/conversations/{id} | Recent exchanges and context in this workspace |
+| GET /api/evidence/{id} | Receipt identified by a metric, chart, finding, or comparison |
+| POST /api/simulations/preview | Target, constraints, scenario, reporting scope, dataset version and seed. One paired future |
+| POST /api/simulations/jobs | Preview fields plus scenario_set, samples_per_plan and max_candidates. Returns job state with HTTP 202 |
+| GET /api/simulations/jobs/{id} | Progress, elapsed time, cache hit and eventual result ID |
+| POST /api/simulations/jobs/{id}/cancel | Cooperative cancellation. Send an empty JSON object |
+| GET /api/simulations/results/{id} | Baseline, matching scenario outcomes, options, exclusions, proofs and counts |
+| GET, POST /api/decisions | List local decisions or save a draft from a tested plan |
+| GET /api/decisions/{id} | An immutable plan snapshot and its current audit state |
+| POST /api/decisions/{id}/approve | Approve an eligible local draft idempotently. Send an empty JSON object |
+
+POST bodies are bounded JSON with a Content-Length header. The client should send the same workspace cookie on all requests. Client-facing API errors carry code, message and request_id. Chat can return needs_clarification or insufficient_data with HTTP 200. POST /api/chat may compute a cheap preview when the user gives a goal. An explicit simulation job starts Parallel Futures.
+
+## Requests
+
+~~~json
+{"message":"Why are first appointments taking so long?"}
+~~~
+
+~~~json
+{
+  "target": {"metric": "median_first_wait_days", "value": 35, "horizon_weeks": 8},
+  "scope": {"period": {"start": "2026-10-12", "end": "2026-12-06"}},
+  "constraints": {"budget_inr": 200000, "hiring_policy": "no_permanent"},
+  "baseline_version": "alderbridge-74-v1",
+  "scenario_set": [{"name": "normal"}, {"name": "high_demand"}],
+  "samples_per_plan": 4,
+  "seed": 74
+}
+~~~
+
+The second payload is for POST /api/simulations/jobs. Use /api/overview for the active dataset and scope, then poll the returned job ID. A cache match reuses a complete result for that workspace. Job status values are queued, running, complete, partial, cancelled, and failed. Preview and parallel results each include a model and dataset version.

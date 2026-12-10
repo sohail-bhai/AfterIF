@@ -80,7 +80,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if len(content_length) > 5 or int(content_length) > 24_000:
                 return error_response(request, 413, "REQUEST_TOO_LARGE", "Shorten the submitted payload.")
         response = await call_next(request)
-        if is_new:
+        if is_new or getattr(request.state, "reset_workspace", False):
             response.set_cookie(SESSION_COOKIE, request.state.owner, httponly=True, samesite="strict",
                                 secure=request.url.scheme == "https", max_age=30 * 24 * 3600)
         response.headers["Cache-Control"] = "no-store"
@@ -103,6 +103,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         data = repository(request).dataset
         return {"status": "ok", "app_version": APP_VERSION, "dataset_version": data.version,
                 "provider_mode": settings.provider_mode, "simulation_available": True}
+
+    @app.post("/api/workspace/reset")
+    def reset_workspace(request: Request):
+        request.state.owner = uuid4().hex
+        request.state.reset_workspace = True
+        return {"status": "ok"}
 
     @app.get("/api/metadata")
     def metadata(request: Request):

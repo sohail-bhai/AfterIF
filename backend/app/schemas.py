@@ -176,6 +176,7 @@ class ChatRequest(Contract):
     context_patch: ContextPatch | None = None
     simulation_result_id: Key | None = None
     trace_id: Key | None = None
+    offline: bool = False
 
 
 class ChatAnswer(Contract):

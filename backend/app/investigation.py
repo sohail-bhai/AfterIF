@@ -502,7 +502,7 @@ def answer_question(
     state = Investigation(repository, plan.context, selected, step)
     mode = "demo"
     final = None
-    if settings.provider_mode == "configured":
+    if settings.provider_mode == "configured" and not request.offline:
         try:
             final = provider_investigation(state, settings, request.message, [item.question for item in log.exchanges])
             started = perf_counter()

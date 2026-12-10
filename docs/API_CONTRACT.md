@@ -7,8 +7,9 @@ The FastAPI models in backend/app/schemas.py and backend/app/simulation/contract
 | GET /api/health | Version, provider mode, simulation availability |
 | GET /api/metadata | Dataset, source departments, cohort floor and catalogue |
 | GET /api/overview?weeks=8 | Default period KPIs, charts and receipts. Optional from, to, department_id |
-| POST /api/chat | Message with optional conversation ID, context patch, selected simulation result ID and trace ID. Returns findings, charts, receipt-linked summary and actions, follow-ups and simulation references |
+| POST /api/chat | Message with optional conversation ID, context patch, selected simulation result ID, trace ID, and offline flag. Returns findings, charts, receipt-linked summary and actions, follow-ups and simulation references |
 | GET /api/chat/progress/{id} | Data checks that actually completed for the active workspace and the supplied trace ID |
+| POST /api/workspace/reset | Accepts an empty JSON object and issues a fresh local workspace cookie. Existing SQLite records are retained. |
 | GET /api/conversations/{id} | Recent exchanges and context in this workspace |
 | GET /api/evidence/{id} | Receipt identified by a metric, chart, finding, or comparison |
 | POST /api/simulations/preview | Target, constraints, scenario, reporting scope, dataset version and seed. One paired future |
@@ -23,6 +24,8 @@ The FastAPI models in backend/app/schemas.py and backend/app/simulation/contract
 POST bodies are bounded JSON with a Content-Length header. The client should send the same workspace cookie on all requests. Client-facing API errors carry code, message and request_id. Chat can return needs_clarification or insufficient_data with HTTP 200. POST /api/chat may compute a cheap preview when the user gives a goal. An explicit simulation job starts Parallel Futures.
 
 Chat's provider path selects from the typed tool schemas in backend/app/investigation.py. A tool can measure, compare periods, forecast, investigate access, refine context, preview or inspect a comparison, or choose the evidence to include in the answer. The server checks all arguments and all returned identifiers. Generated chart rows and displayed findings originate in backend calculations. A selected simulation is resolved in the current workspace. Newer results carry a typed planning context so its period, departments, goal, budget and staffing restrictions can be restored for follow-ups.
+
+Sending offline as true runs the local tools directly, even with an optional provider configured. The lab's playback runs in the browser against completed simulation responses. The job state and run counts come from the existing simulation API.
 
 ## Requests
 

@@ -9,7 +9,8 @@ const STAGE_MS = [1250, 2000, 1800, 3550, 2450, 1750]
 const LAST_STAGE = STAGES.length - 1
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
-export type ReviewTransfer = { sourceTitle: HTMLElement | null; closeLab: () => void }
+export type ReviewView = 'brief' | 'crash'
+export type ReviewTransfer = { planId: string | null; sourceTitle: HTMLElement | null; closeLab: () => void }
 
 export function preferredPlan(result: Simulation) {
   return result.candidates.find((item) => item.plan.id === (result.qualifying_plan_id ?? result.closest_plan_id)) ??
@@ -141,9 +142,9 @@ const STAGE_SUMMARIES = [
 ]
 type PlaybackMode = 'playing' | 'paused' | 'manual'
 
-function ResultPlayback({ result, departments, autoPlay, active, presentationAction, onCrashTest, onBrief }: {
+function ResultPlayback({ result, departments, autoPlay, active, presentationAction, onReview }: {
   result: Simulation; departments: Department[]; autoPlay: boolean; active: boolean; presentationAction: ReactNode
-  onCrashTest: () => void; onBrief: (sourceTitle: HTMLElement | null) => void
+  onReview: (view: ReviewView, planId: string | null, sourceTitle?: HTMLElement | null) => void
 }) {
   const [motionReduced, setMotionReduced] = useState(reduceMotion)
   const [stage, setStage] = useState(() => autoPlay && !reduceMotion() ? 0 : LAST_STAGE)
@@ -267,8 +268,9 @@ function ResultPlayback({ result, departments, autoPlay, active, presentationAct
           stage === 4 && !hasShock ? 'The reference scenario reaches the end of the horizon.' : STAGE_SUMMARIES[stage]}</strong>
           <small>Representative student particles · modeled queue outcomes</small></div>
         {stage === LAST_STAGE && <div className="verdict-actions">
-          {choice && <button className="lab-button" onClick={onCrashTest}>Open CrashTest <ArrowDownRight size={16} /></button>}
-          <button className="lab-button filled" onClick={() => onBrief(scene.current?.querySelector('[data-decision-title]') ?? null)}>
+          {choice && <button className="lab-button" onClick={() => onReview('crash', choice.plan.id)}>Open CrashTest <ArrowDownRight size={16} /></button>}
+          <button className="lab-button filled" onClick={() =>
+            onReview('brief', choice?.plan.id ?? null, scene.current?.querySelector('[data-decision-title]'))}>
             Review decision brief <ArrowRight size={16} />
           </button>
         </div>}
@@ -287,9 +289,9 @@ function ResultPlayback({ result, departments, autoPlay, active, presentationAct
   </>
 }
 
-export function LabPlayback({ departments, result, job, busy, active, autoPlay, onCrashTest, onBrief }: {
+export function LabPlayback({ departments, result, job, busy, active, autoPlay, onReview }: {
   departments: Department[]; result: Simulation | null; job: Job | null; busy: boolean; active: boolean; autoPlay: boolean
-  onCrashTest: () => void; onBrief: (transfer: ReviewTransfer) => void
+  onReview: (view: ReviewView, transfer: ReviewTransfer) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const displayButton = useRef<HTMLButtonElement>(null)
@@ -307,11 +309,6 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
     if (restoreFocus) displayButton.current?.focus({ preventScroll: true })
   }
 
-  function showReview(action: () => void) {
-    if (expanded) showPresentation(false, false)
-    action()
-  }
-
   const presentationAction = <button className="lab-button" type="button" ref={displayButton}
     aria-haspopup={expanded ? undefined : 'dialog'} onClick={() => showPresentation(!expanded)}>
     {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />} {expanded ? 'Collapse lab' : 'Expand lab'}
@@ -321,8 +318,9 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
     role={expanded ? undefined : 'presentation'} onCancel={(event) => { event.preventDefault(); showPresentation(false) }}>
     <section className="lab-panel" aria-label="Parallel Futures laboratory">
       {finished ? <ResultPlayback key={finished.id} result={finished} departments={departments} active={active} autoPlay={autoPlay}
-        presentationAction={presentationAction} onCrashTest={() => showReview(onCrashTest)}
-        onBrief={(sourceTitle) => onBrief({ sourceTitle, closeLab: () => { if (expanded) showPresentation(false, false) } })} /> : <>
+        presentationAction={presentationAction} onReview={(view, planId, sourceTitle = null) => onReview(view, {
+          planId, sourceTitle, closeLab: () => { if (expanded) showPresentation(false, false) },
+        })} /> : <>
         <div className="lab-heading">
           <div><p className="lab-kicker"><Network size={16} /> University model</p><h2>Parallel Futures Lab</h2></div>
           <div className="lab-actions">

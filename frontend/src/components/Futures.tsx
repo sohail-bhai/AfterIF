@@ -5,7 +5,7 @@ import { api, number, printDate, rupees } from '../api'
 import { FutureTrajectory } from './FutureTrajectory'
 import { TailComparison } from './TailComparison'
 import { DecisionBrief } from './DecisionBrief'
-import { LabPlayback, preferredPlan, type ReviewTransfer } from './LabPlayback'
+import { LabPlayback, preferredPlan, type ReviewTransfer, type ReviewView } from './LabPlayback'
 import type {
   Context, DecisionObjective, Department, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Scope, Simulation,
 } from '../types'
@@ -329,8 +329,13 @@ export function Futures({ overview, departments, active, context, chatResultId, 
     void run('preview', next)
   }
 
-  function showReport(view: 'brief' | 'crash', transfer?: ReviewTransfer) {
+  function showReport(view: ReviewView, transfer?: ReviewTransfer) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const reveal = () => {
+      transfer?.closeLab()
+      if (transfer) setSelected(transfer.planId)
+      setReviewView(view)
+    }
     const focusReport = (behavior: ScrollBehavior) => {
       reportRef.current?.scrollIntoView({ block: 'start', behavior })
       reportRef.current?.focus({ preventScroll: true })
@@ -341,7 +346,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
       let destination: HTMLElement | null = null
       const transition = document.startViewTransition(() => {
         source.style.viewTransitionName = ''
-        flushSync(() => { transfer.closeLab(); setReviewView(view) })
+        flushSync(reveal)
         destination = reportRef.current?.querySelector('[data-brief-title]') ?? null
         if (destination) destination.style.viewTransitionName = 'selected-plan'
         focusReport('instant')
@@ -351,8 +356,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
       void transition.finished.then(clear, clear)
       return
     }
-    transfer?.closeLab()
-    setReviewView(view)
+    reveal()
     requestAnimationFrame(() => focusReport(reduced ? 'instant' : 'smooth'))
   }
 
@@ -461,7 +465,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
       <div className="lab-anchor" ref={labRef}>
         <LabPlayback departments={departments} result={result} job={job} busy={busy}
           active={active} autoPlay={active && !!result && playback === result.id}
-          onCrashTest={() => showReport('crash')} onBrief={(transfer) => showReport('brief', transfer)} />
+          onReview={showReport} />
       </div>
       </div>
       {result && <div className="review-workspace" ref={reportRef} tabIndex={-1} aria-label="Review simulation results">

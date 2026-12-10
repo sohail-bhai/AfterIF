@@ -53,7 +53,7 @@ type Inputs = {
 function inputsFrom(context: Context | undefined, seed: number): Inputs {
   return {
     metric: context?.target?.metric ?? 'median_first_wait_days',
-    value: String(context?.target?.value ?? 25),
+    value: String(context?.target?.value ?? 20),
     weeks: String(context?.target?.horizon_weeks ?? 8),
     budget: String(context?.constraints.budget_inr ?? 200000),
     hiring: context?.constraints.hiring_policy ?? 'no_permanent',
@@ -299,7 +299,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
         setJob(queued)
         sessionStorage.setItem(SAVED_JOB, queued.id)
         sessionStorage.setItem(SAVED_SUBMISSION, JSON.stringify(submitted))
-        if (window.matchMedia('(max-width: 900px)').matches) {
+        if (window.matchMedia('(max-width: 1080px)').matches) {
           labRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
         }
       }
@@ -359,7 +359,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
               <label>Budget (INR)<input type="number" min="0" max="10000000" placeholder="200000" value={form.budget}
                 onChange={(event) => update('budget', event.target.value)} /></label>
               <label>Hiring policy<select value={form.hiring} onChange={(event) => update('hiring', event.target.value as Inputs['hiring'])}>
-                <option value="no_permanent">No permanent hiring</option><option value="none">No hiring at all</option>
+                  <option value="no_permanent">No permanent hiring</option><option value="none">No additional staffing</option>
                 <option value="any">Allow catalogue staffing</option>
               </select></label>
             </div>
@@ -440,11 +440,11 @@ export function Futures({ overview, departments, active, context, chatResultId, 
       {result && <div className="review-workspace" ref={reportRef} tabIndex={-1} aria-label="Review simulation results">
         {stale && <p className="plan-callout warning" role="status">These results use earlier inputs. Explore Futures again to apply your changes.</p>}
         <div className="review-switch" role="group" aria-label="Result views">
-          {choice && <button type="button" aria-pressed={reviewView === 'crash'} onClick={() => setReviewView('crash')}><Shield size={16} /> CrashTest</button>}
-          <button type="button" aria-pressed={reviewView === 'brief' || !choice} onClick={() => setReviewView('brief')}><Check size={16} /> Decision brief</button>
+          {choice && <button type="button" aria-pressed={reviewView === 'crash'} onClick={() => showReport('crash')}><Shield size={16} /> CrashTest</button>}
+          <button type="button" aria-pressed={reviewView === 'brief' || !choice} onClick={() => showReport('brief')}><Check size={16} /> Decision brief</button>
         </div>
         {reviewView === 'crash' && choice ? <CrashTest result={result} option={choice} onEvidence={onEvidence} /> :
-          <DecisionBrief result={result} option={choice} disabled={disabled || !!stale} onEvidence={onEvidence}
+          <DecisionBrief result={result} overview={overview} option={choice} disabled={disabled || !!stale} onEvidence={onEvidence}
             onDraft={(option) => onDraft(result, option)} onDiscuss={() => onDiscuss(result)} />}
         <details className="card technical-results">
           <summary>Technical results</summary>

@@ -19,7 +19,7 @@ type Props = {
   pendingQuestion: string
 }
 
-const PREPARED_GOAL = 'Can we reach a median first wait of 25 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?'
+const PREPARED_GOAL = 'Can we reach a median first wait of 20 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?'
 
 const TOOL_LABELS: Record<string, string> = {
   interpret_question: 'Validated the question and scope',
@@ -45,7 +45,7 @@ export function ContextSummary({ context }: { context: Context }) {
     {scope.excluded_department_ids.length > 0 && <span>Excludes {scope.excluded_department_ids.join(', ')}</span>}
     {constraints.budget_inr !== null && <span>Budget {rupees.format(constraints.budget_inr)}</span>}
     {constraints.hiring_policy === 'no_permanent' && <span>No permanent hiring</span>}
-    {constraints.hiring_policy === 'none' && <span>No hiring, including temporary</span>}
+    {constraints.hiring_policy === 'none' && <span>No additional staffing</span>}
     {constraints.max_temporary_staff != null && <span>Up to {constraints.max_temporary_staff} temporary staff</span>}
     {target && <span>{number.format(target.value)} {target.metric === 'backlog_end' ? 'referrals' :
       target.metric === 'overdue_rate' ? '%' : 'days'} · {target.horizon_weeks} weeks</span>}
@@ -136,7 +136,7 @@ export function AnalystPanel({ exchanges, suggestions, inputRef, onAsk, onReset,
               </button>}
               {answer === latest && answer.intent === 'investigate' && !answer.context.target && !answer.simulation_offer && !loading &&
                 <button className="button secondary plan-link" onClick={() => void onAsk(PREPARED_GOAL)}>
-                  <ChartNoAxesCombined size={16} /> Try a 25-day goal <ArrowRight size={16} />
+                  <ChartNoAxesCombined size={16} /> Try a 20-day goal <ArrowRight size={16} />
                 </button>}
             </div>
           </article>

@@ -20,7 +20,9 @@ export function TailComparison({ result, option, onEvidence }: {
   const referenceMedian = reference.outcome.median_wait_days
   const optionP90 = option.outcome.p90_wait_days
   const referenceP90 = reference.outcome.p90_wait_days
-  const similar = optionMedian !== null && referenceMedian !== null && Math.abs(optionMedian - referenceMedian) <= 2
+  const medianGap = optionMedian !== null && referenceMedian !== null ? Math.abs(optionMedian - referenceMedian) : null
+  const intakePeer = option.plan.recover_slots && !option.plan.expedite_intake ? peers.find(({ plan }) =>
+    plan.temporary_staff === option.plan.temporary_staff && plan.expedite_intake && !plan.recover_slots) : undefined
   const sampleCount = result.run_meta.screening_futures
   const measured = option.cohorts.flatMap((item) => {
     if (sampleCount == null || item.paired_runs !== sampleCount || item.plan_p90_days == null) return []
@@ -50,13 +52,11 @@ export function TailComparison({ result, option, onEvidence }: {
         <option value={result.baseline.plan.id}>No action</option>
         {peers.map((item) => <option key={item.plan.id} value={item.plan.id}>{item.plan.label}</option>)}
       </select></label>
+      {intakePeer && <button type="button" className="button secondary compare-intake" aria-pressed={reference === intakePeer}
+        onClick={() => setCompareId(reference === intakePeer ? '' : intakePeer.plan.id)}>Compare expedited intake</button>}
+      {medianGap !== null && medianGap <= 2 && <p className="tail-note">Completed-visit medians are {number.format(medianGap)} days apart.</p>}
     </div>
-    {similar && <p className="tail-note">
-      Median completed wait is {number.format(referenceMedian)} days for the comparison and
-      {' '}{number.format(optionMedian)} days for the selected plan.
-    </p>}
-    <LongWaitTails reference={reference.outcome} referenceLabel={reference === result.baseline ? 'No action' : 'Comparison'}
-      plan={option.outcome} onEvidence={() => onEvidence(proof)} />
+    <LongWaitTails reference={reference} plan={option} onEvidence={() => onEvidence(proof)} />
     <ChartCard chart={chart} openEvidence={onEvidence} />
     {widest && Math.abs(widest.delta) >= .1 && <p className="tail-note">
       {widest.name} shows the largest P90 difference among source departments with complete matched samples

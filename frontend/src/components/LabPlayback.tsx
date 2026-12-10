@@ -1,53 +1,16 @@
-import { useEffect, useState } from 'react'
-import { ArrowDownRight, ArrowRight, Check, CircleAlert, FlaskConical, GitFork, Play, RotateCcw, SkipForward } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDownRight, ArrowRight, Check, CircleAlert, FlaskConical, GitFork, Maximize2, Minimize2, Play, RotateCcw, SkipForward } from 'lucide-react'
 import { number } from '../api'
 import type { Department, Job, PlanResult, Simulation } from '../types'
+import { Campus, WorldPopulation } from './LabPopulation'
 
 const STAGES = ['Initialize', 'Populate', 'Branch', 'Simulate', 'Stress-test', 'Screen', 'Decide']
-const STAGE_MS = [1400, 1500, 1400, 3000, 1800, 1650]
+const STAGE_MS = [1250, 2000, 1800, 3550, 2450, 1750]
 const LAST_STAGE = STAGES.length - 1
 
 export function preferredPlan(result: Simulation) {
   return result.candidates.find((item) => item.plan.id === (result.qualifying_plan_id ?? result.closest_plan_id)) ??
     result.candidates[0]
-}
-
-function Campus({ departments, agents, animate }: { departments: Department[]; agents: boolean; animate: boolean }) {
-  const nodes = departments.map((department, index) => {
-    const angle = index * Math.PI * 2 / departments.length - Math.PI / 2
-    const x = 350 + Math.cos(angle) * 251
-    const y = 162 + Math.sin(angle) * 112
-    const label = department.name.replace(' Advising', '').replace(' Student Support', '')
-    return { id: department.id, name: department.name, label, x, y,
-      path: 'M ' + x + ' ' + y + ' Q 215 ' + y + ' 224 161 L 344 161 L 483 161' }
-  })
-  return (
-    <svg className="campus-map" viewBox="0 0 700 332" role="img" aria-label="Twelve source departments feed one shared routine appointment queue">
-      <ellipse cx="350" cy="162" rx="275" ry="131" className="campus-orbit" />
-      <ellipse cx="350" cy="162" rx="211" ry="94" className="campus-orbit inner" />
-      {nodes.map((node) => <path key={node.id} d={node.path} className="campus-route" />)}
-      <path d="M251 161 H454" className="campus-spine" />
-      {nodes.map(({ id, name, label, x, y }) => <g key={id}>
-        <title>{name}</title>
-        <circle cx={x} cy={y} r={11} className="campus-node-ring" />
-        <circle cx={x} cy={y} r={4} className="campus-node" />
-        <text x={x} y={y < 160 ? y - 18 : y + 22} textAnchor="middle" className="campus-label">{label}</text>
-      </g>)}
-      {[{ x: 220, title: 'Intake', icon: 'M-6 -3 H6 M-6 2 H6 M-6 7 H2' },
-        { x: 350, title: 'Waiting', icon: 'M0 -6 V1 L4 4 M0 -9 A10 10 0 1 0 0 11 A10 10 0 1 0 0 -9' },
-        { x: 480, title: 'First appointment', icon: 'M-7 1 L-2 6 L7 -4' }].map(({ x, title, icon }) => <g key={title} transform={'translate(' + x + ' 161)'}>
-          <rect x={-24} y={-23} width={48} height={46} rx={13} className="campus-core" />
-          <path d={icon} className="campus-icon" />
-          <text y={39} textAnchor="middle" className="campus-core-label">{title}</text>
-        </g>)}
-      {agents && nodes.filter((_, index) => index % 2 === 0).slice(0, 6).map((node, index) => (
-        <circle key={node.id} r={4.5} cx={animate ? 0 : (node.x * .65 + 224 * .35)}
-          cy={animate ? 0 : (node.y * .65 + 161 * .35)} className="campus-agent">
-          {animate && <animateMotion begin={(-index * .38) + 's'} dur={(2.6 + index * .12) + 's'} repeatCount="indefinite" path={node.path} />}
-        </circle>
-      ))}
-    </svg>
-  )
 }
 
 function QueueLine({ values, max }: { values: number[]; max: number }) {
@@ -56,6 +19,21 @@ function QueueLine({ values, max }: { values: number[]; max: number }) {
   return <svg className="world-line" viewBox="0 0 160 45" aria-hidden="true" preserveAspectRatio="none">
     <path d="M3 42H157 M3 25H157 M3 8H157" className="world-line-grid" />
     {values.length > 0 && <polyline points={points} className="world-line-path" />}
+  </svg>
+}
+
+function BranchPaths({ plans, burst }: { plans: PlanResult[]; burst: boolean }) {
+  return <svg className="world-branches" viewBox="0 0 780 48" preserveAspectRatio="none" aria-hidden="true">
+    {plans.map(({ plan }, index) => {
+      const x = (index + .5) * 780 / plans.length
+      const path = 'M390 2 C390 23 ' + x + ' 12 ' + x + ' 47'
+      return <g key={plan.id}>
+        <path d={path} />
+        {burst && Array.from({ length: 4 }, (_, dot) => <circle key={dot} r="2.8" className="branch-particle">
+          <animateMotion path={path} begin={(dot * .16 + index * .04) + 's'} dur=".78s" fill="freeze" />
+        </circle>)}
+      </g>
+    })}
   </svg>
 }
 
@@ -71,43 +49,47 @@ function Worlds({ result, choice, stage, week, playing }: {
     left.target_fraction - right.target_fraction || right.outcome.pending - left.outcome.pending)[0]
   const normal = preferredScenarios.find((item) => item.name === 'normal') ?? preferredScenarios[0]
   const scenario = (stage === 4 ? stress : undefined) ?? normal
-  const largest = Math.max(1, ...plans.flatMap((plan) =>
-    plan.scenarios.find((item) => item.name === scenario.name)?.queue?.map((point) => point.pending) ?? []),
-  )
+  const opening = result.run_meta.opening_pending ?? result.baseline.scenarios[0]?.queue?.[0]?.pending ?? null
+  const largest = Math.max(1, opening ?? 0, ...plans.flatMap((plan) => plan.scenarios.flatMap((sample) =>
+    [sample.outcome.pending, ...(sample.queue ?? []).map((point) => point.pending)])))
+
   return <div className={'lab-worlds phase-' + stage} aria-label="Compared futures">
-    <div className="world-origin"><GitFork size={15} /> Shared opening queue
-      {result.run_meta.opening_pending != null && <strong>{number.format(result.run_meta.opening_pending)} referrals</strong>}
-    </div>
-    <svg className="world-branches" viewBox="0 0 600 32" preserveAspectRatio="none" aria-hidden="true">
-      {plans.map((plan, index) => <path key={plan.plan.id}
-        d={'M300 1 C300 18 ' + ((index + .5) * 600 / plans.length) + ' 15 ' + ((index + .5) * 600 / plans.length) + ' 32'} />)}
-    </svg>
+    {stage === 4 ? <div className="world-origin shock-banner">
+      <CircleAlert size={17} /> {stress ? stress.label : 'Reference scenario'} · scenario-specific queue outcomes
+    </div> : <div className="world-origin"><GitFork size={16} /> Shared opening queue
+      {opening !== null && <strong>{number.format(opening)} referrals</strong>}</div>}
+    <BranchPaths plans={plans} burst={stage === 2 && playing} />
     <div className="world-grid" style={{ gridTemplateColumns: 'repeat(' + plans.length + ', minmax(0, 1fr))' }}>
       {plans.map((plan, index) => {
-        const snapshot = plan.scenarios.find((item) => item.name === scenario.name) ?? plan.scenarios[0]
-        const trajectory = snapshot.queue ?? []
-        const endWeek = (trajectory.at(-1)?.week ?? result.target.horizon_weeks)
-        const atWeek = stage === 3 && playing ? Math.min(week, endWeek) : endWeek
+        const snapshot = plan.scenarios.find((item) => item.name === scenario?.name)
+        const trajectory = snapshot?.queue ?? []
+        const endWeek = trajectory.at(-1)?.week ?? result.target.horizon_weeks
+        const atWeek = stage === 2 ? 0 : stage === 3 && playing && trajectory.length > 0 ? Math.min(week, endWeek) : endWeek
         const time = trajectory.find((point) => point.week === atWeek)
-        const pending = time?.pending ?? snapshot.outcome.pending
-        const readings = trajectory.slice(0, atWeek + 1).map((point) => point.pending)
-        return <article key={plan.plan.id} className={'lab-world world-' + index}>
-          <span className="world-type">{index === 0 ? 'Reference' : plan.eligible ? 'Qualified plan' : 'Tested option'}</span>
+        const pending = stage === 2 ? opening : time?.pending ?? snapshot?.outcome.pending ?? null
+        const readings = trajectory.filter((point) => point.week <= atWeek).map((point) => point.pending)
+        const completion = stage === 4 ? snapshot?.outcome.completion_rate ?? null : null
+        const grew = stage === 4 && opening !== null && pending !== null && pending > opening
+        const fragile = stage === 4 && plan.guardrails.some((gate) => gate.name === 'Resilience' && gate.status === 'fail')
+        return <article key={plan.plan.id} className={'lab-world world-' + index + (grew ? ' is-congested' : fragile ? ' is-fragile' : '')}>
+          <span className="world-type">{index === 0 ? 'No-action baseline' : 'Tested intervention'}</span>
           <h4>{plan.plan.label}</h4>
-          {stage === 2 ? <div className="world-fork-detail">{index === 0 ? 'Existing schedule' : 'Bounded intervention'}</div> :
-            <>
-              <div className={'world-flow' + (stage === 3 && playing ? ' flow-moving' : '')} aria-hidden="true">
-                <i /><i /><i /><i />
-                <span className="world-agent" /><span className="world-agent second" />
-              </div>
-              <QueueLine values={readings} max={largest} />
-              <div className="world-reading"><b>{number.format(pending)}</b><small>{atWeek ? 'pending · week ' + atWeek : 'pending · opening'}</small></div>
-            </>}
+          <WorldPopulation share={(pending ?? 0) / largest} completion={completion} animate={playing} />
+          {stage > 2 && <QueueLine values={readings} max={largest} />}
+          {pending !== null ? <div className="world-reading"><b>{number.format(pending)}</b>
+            <small>{atWeek ? 'pending · week ' + atWeek : 'pending · opening'}</small></div> :
+            <p className="world-reading"><small>Queue data unavailable</small></p>}
+          {stage === 4 && snapshot && <div className="world-outcome">
+            <span>{number.format(snapshot.outcome.completion_rate)}% completed</span>
+            <span className={grew || fragile ? 'world-pressure' : ''}>{grew ? 'Queue grew since opening' :
+              'Guarded target ' + number.format(snapshot.target_fraction * 100) + '%'}</span>
+            {fragile && <span className="world-pressure">Resilience check failed</span>}
+          </div>}
         </article>
       })}
     </div>
-    {stage === 3 && <p className="world-caption">Referral → Intake → Waiting → First appointment</p>}
-    {stage === 4 && <p className="world-caption"><CircleAlert size={14} /> {stress ? stress.label : 'Reference scenario'} · scenario-specific queue outcomes</p>}
+    <p className="world-caption">{stage === 2 ? 'The same opening population is copied into each future.' : stage === 3 ?
+      'Waiting density follows the weekly pending count on a shared scale.' : 'Horizon completion is shown beside the final waiting queue.'}</p>
   </div>
 }
 
@@ -148,8 +130,9 @@ function reduceMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-function ResultPlayback({ result, departments, autoPlay, onCrashTest, onBrief }: {
-  result: Simulation; departments: Department[]; autoPlay: boolean; onCrashTest: () => void; onBrief: () => void
+function ResultPlayback({ result, departments, autoPlay, presentationAction, onCrashTest, onBrief }: {
+  result: Simulation; departments: Department[]; autoPlay: boolean; presentationAction: ReactNode
+  onCrashTest: () => void; onBrief: () => void
 }) {
   const [motionReduced, setMotionReduced] = useState(reduceMotion)
   const [stage, setStage] = useState(() => autoPlay && !reduceMotion() ? 0 : LAST_STAGE)
@@ -175,7 +158,7 @@ function ResultPlayback({ result, departments, autoPlay, onCrashTest, onBrief }:
       setStage(stage + 1)
     }, STAGE_MS[stage])
     const ticks = stage === 3 ? setInterval(() => setWeek((value) => value + 1),
-      2500 / Math.max(result.target.horizon_weeks, 1)) : undefined
+      (STAGE_MS[3] - 650) / Math.max(result.target.horizon_weeks, 1)) : undefined
     return () => { clearTimeout(next); clearInterval(ticks) }
   }, [playing, result.target.horizon_weeks, stage])
 
@@ -188,6 +171,7 @@ function ResultPlayback({ result, departments, autoPlay, onCrashTest, onBrief }:
     <div className="lab-heading">
       <div><p className="lab-kicker"><FlaskConical size={15} /> Simulation playback</p><h2>Parallel Futures Lab</h2></div>
       <div className="lab-actions">
+        {presentationAction}
         <button className="lab-button" type="button" onClick={() => { setWeek(0); setStage(0); setPlaying(!motionReduced) }}>
           <RotateCcw size={15} /> Replay
         </button>
@@ -197,7 +181,7 @@ function ResultPlayback({ result, departments, autoPlay, onCrashTest, onBrief }:
       </div>
     </div>
     <div className="lab-scene" data-stage={stage + 1}>
-      {stage < 2 ? <Campus departments={departments} agents={stage === 1} animate={playing && !motionReduced} /> :
+      {stage < 2 ? <Campus departments={departments} populated={stage === 1} animate={playing && !motionReduced} /> :
         stage < 5 ? <Worlds result={result} choice={choice} stage={stage} week={week} playing={playing} /> :
           stage === 5 ? <Screening result={result} choice={choice} /> :
             <div className="lab-verdict">
@@ -212,7 +196,7 @@ function ResultPlayback({ result, departments, autoPlay, onCrashTest, onBrief }:
     </div>
     <div className="lab-scene-caption">
       <strong role="status">{HEADLINES[stage]}</strong>
-      <small>Representative agent motion · computed queue outcomes</small>
+      <small>Representative student particles · modeled queue outcomes</small>
     </div>
     <nav className="lab-stages" aria-label="Playback stages">
       {STAGES.map((label, index) => <button type="button" key={label} aria-current={index === stage ? 'step' : undefined}
@@ -231,29 +215,59 @@ export function LabPlayback({ departments, result, job, busy, autoPlay, onCrashT
   departments: Department[]; result: Simulation | null; job: Job | null; busy: boolean; autoPlay: boolean
   onCrashTest: () => void; onBrief: () => void
 }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const displayButton = useRef<HTMLButtonElement>(null)
+  const [expanded, setExpanded] = useState(false)
   const finished = result?.run_meta.mode === 'parallel' ? result : null
   const running = job?.status === 'queued' || job?.status === 'running'
-  return <section className="lab-panel" aria-label="Parallel Futures laboratory">
-    {finished ? <ResultPlayback key={finished.id} result={finished} departments={departments} autoPlay={autoPlay}
-      onCrashTest={onCrashTest} onBrief={onBrief} /> : <>
-      <div className="lab-heading">
-        <div><p className="lab-kicker"><FlaskConical size={15} /> Alderbridge University</p><h2>Parallel Futures Lab</h2></div>
-        <span className="lab-ready"><i /> {running ? 'Computing futures' : busy ? 'Preparing run' : 'Ready to explore'}</span>
-      </div>
-      <div className="lab-scene">
-        <Campus departments={departments} agents={false} animate={false} />
-      </div>
-      <div className="lab-scene-caption">
-        <strong>{departments.length} referral sources. One shared care pathway.</strong>
-        <small>{running ? 'Playback begins when the model returns its results.' : 'Synthetic service map · routine first appointments'}</small>
-      </div>
-      {running && job && <div className="lab-computation">
-        <progress value={job.processed} max={job.total_planned} aria-label="Actual simulation work completed" />
-        <span>{number.format(job.processed)} of {number.format(job.total_planned)} runs complete</span>
-      </div>}
-      {!running && !busy && <div className="lab-foot">
-        <span><Play size={13} /> Explore Futures to replay a model run</span><span>Normal and stress scenarios</span>
-      </div>}
-    </>}
-  </section>
+
+  function showPresentation(next: boolean, restoreFocus = true) {
+    const element = dialog.current
+    if (!element) return
+    element.close()
+    if (next) element.showModal()
+    else element.show()
+    setExpanded(next)
+    if (restoreFocus) displayButton.current?.focus({ preventScroll: true })
+  }
+
+  function showReview(action: () => void) {
+    if (expanded) showPresentation(false, false)
+    action()
+  }
+
+  const presentationAction = <button className="lab-button" type="button" ref={displayButton}
+    aria-haspopup={expanded ? undefined : 'dialog'} onClick={() => showPresentation(!expanded)}>
+    {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />} {expanded ? 'Exit presentation' : 'Expand lab'}
+  </button>
+
+  return <dialog ref={dialog} open className="lab-presentation" aria-label={expanded ? 'Parallel Futures presentation' : undefined}
+    role={expanded ? undefined : 'presentation'} onCancel={(event) => { event.preventDefault(); showPresentation(false) }}>
+    <section className="lab-panel" aria-label="Parallel Futures laboratory">
+      {finished ? <ResultPlayback key={finished.id} result={finished} departments={departments} autoPlay={autoPlay}
+        presentationAction={presentationAction} onCrashTest={() => showReview(onCrashTest)} onBrief={() => showReview(onBrief)} /> : <>
+        <div className="lab-heading">
+          <div><p className="lab-kicker"><FlaskConical size={15} /> Alderbridge University</p><h2>Parallel Futures Lab</h2></div>
+          <div className="lab-actions">
+            <span className="lab-ready"><i /> {running ? 'Computing futures' : busy ? 'Preparing run' : 'Ready to explore'}</span>
+            {presentationAction}
+          </div>
+        </div>
+        <div className="lab-scene">
+          <Campus departments={departments} populated={false} animate={false} />
+        </div>
+        <div className="lab-scene-caption">
+          <strong>{departments.length} referral sources. One shared care pathway.</strong>
+          <small>{running ? 'Playback begins when the model returns its results.' : 'Synthetic service map · routine first appointments'}</small>
+        </div>
+        {running && job && <div className="lab-computation">
+          <progress value={job.processed} max={job.total_planned} aria-label="Actual simulation work completed" />
+          <span>{number.format(job.processed)} of {number.format(job.total_planned)} runs complete</span>
+        </div>}
+        {!running && !busy && <div className="lab-foot">
+          <span><Play size={13} /> Explore Futures to replay a model run</span><span>Normal and stress scenarios</span>
+        </div>}
+      </>}
+    </section>
+  </dialog>
 }

@@ -1,5 +1,21 @@
 # Validation · 10 December 2026
 
+## Final competition refinement
+
+Verified on Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.
+
+| Check | Result |
+| --- | --- |
+| Backend and build | 33 backend tests passed, including five staffing follow-up cases and a check that the historical wait receipt matches the simulation scope. Ruff, TypeScript and the production build passed. |
+| Full browser rehearsal | All 7 Edge checks passed. The 1920 × 1080 walkthrough reached Decide in 12.5 seconds of playback. The tests checked the opening population, shared branch density, weekly queue, stress outcomes, replay, skip, reduced motion, derived wait shares, approval, stale inputs and reset. |
+| Screen-share layout | Captured and visually reviewed the 1920 × 1080 and 1366 × 768 journeys. All seven expanded stages fit the laptop viewport without scrolling. The narrow workspace and reduced-motion branch were checked at 390 pixels. |
+| Live local build | Port 8000 served the current production assets and the `alderbridge-74-v1` dataset in offline demo mode. |
+| Recorded fallback | The complete walkthrough, including proof, approval and reset, took 2:45. The silent captioned MP4 is 1920 × 1080 at 25 fps and passed a full decode. |
+
+With seed 74, the 20-day goal qualified four temporary staff plus slot recovery in 158 runs. The plan cost a modeled ₹1,92,250 under the ₹2,00,000 cap. The guarded target was reached in four of four normal samples and three of four samples under 20% higher demand. The 21-day historical median is from synthetic completed visits in the reporting period. The final-period modeled medians were 37.4 days with no action and 18.5 with the plan.
+
+CrashTest reproduced 54.2% of completed waits over 21 days for expedited intake and 45.9% for slot recovery, using their respective completed-visit totals. Each population grid rounds its share to the nearest whole dot. Queue particles represent aggregate density, and the outcomes depend on bounded model assumptions and the tested scenarios. Live provider coverage used mocks. The backend suite emitted the existing Starlette TestClient deprecation warning.
+
 ## Competition prototype
 
 Verified on Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.

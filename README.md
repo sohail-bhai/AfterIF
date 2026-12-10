@@ -39,9 +39,9 @@ npm run build --prefix frontend
 ## Try the workflow
 
 1. In **Workspace**, ask “Why are first appointments taking so long?” Then ask “Compare referrals and backlog from the last four weeks with the previous four weeks.” Watch the canvas change and open **Proof** on a chart or finding. The operational snapshot is below the investigation.
-2. Ask “Can we reach a median first wait of 25 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?” or use **Try a 25-day goal**. Open **Compare interventions** and confirm the goal, timeline, budget and hiring policy.
-3. Click **Explore Futures**. The prepared default uses **Standard**, **Normal conditions** and **Demand +20%**, with four samples per scenario and seed 74. The lab plays seven scenes from the completed run. Stage buttons, **Replay** and **Skip animation** let you control the story.
-4. Open **CrashTest**, then **Decision brief**. Compare the projected outcome with no action and inspect the proof. Draft a qualifying plan and approve it in the demo. Approval writes a SQLite audit entry with the modeled baseline and proof.
+2. Ask “Can we reach a median first wait of 20 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?” or use **Try a 20-day goal**. Open **Compare interventions** and confirm the goal, timeline, budget and hiring policy.
+3. Click **Explore Futures**. The prepared default uses **Standard**, **Normal conditions** and **Demand +20%**, with four samples per scenario and seed 74. Use **Expand lab** for the seven-stage playback or **Replay** after its first pass. The student particles represent flow and queue density derived from the model.
+4. Open **CrashTest** and choose **Compare expedited intake** to see how two plans with similar medians differ in their long waits. Open **Decision brief** to compare the synthetic historical median with both modeled futures. Draft a qualifying plan and approve it in the demo. Approval writes a SQLite audit entry with the modeled baseline and proof.
 5. For the fragile case, set 10 days and use **Advanced settings** to choose **Deep** plus all five named scenarios with the same seed and sample count. Inspect the closest tested outcome. **Break my decision** runs a quick preview with +20% demand and two staff unavailable.
 
 The default demo uses a bounded offline planner that can run several analytical measures and carry context between questions. To enable native tool calling, copy [.env.example](.env.example) to .env and fill in the three AFTERIF_LLM settings for a Chat Completions endpoint and a model that supports strict function tools. The provider receives the submitted question, recent question context, synthetic workspace scope and bounded aggregate tool observations. Backend code validates all calls and supplies the numbers, chart rows, evidence, and approval rules. The workspace falls back to local analysis if provider execution fails.
@@ -61,7 +61,7 @@ npm.cmd run test:e2e --prefix frontend
 
 Playwright uses installed Microsoft Edge in this example. To use Playwright Chromium, install it from frontend using npx playwright install chromium and use the default channel. The smoke suite starts an isolated server on port 8787 and expects frontend/dist to exist.
 
-Set AFTERIF_CAPTURE_DIR before running the browser suite to capture the workspace, evidence, seven lab stages, CrashTest and executive decision.
+Set AFTERIF_CAPTURE_DIR before running the browser suite to capture the workspace, evidence, seven lab stages, CrashTest and executive decision. The captioned competition walkthrough is saved locally as `.afterif/final-presentation/AfterIF-Walkthrough.mp4`.
 
 - [Product scope](docs/PRODUCT.md) and [demo walkthrough](docs/DEMO_SCRIPT.md)
 - [Architecture](docs/ARCHITECTURE.md), [API contract](docs/API_CONTRACT.md), and [data definitions](docs/DATA_DICTIONARY.md)

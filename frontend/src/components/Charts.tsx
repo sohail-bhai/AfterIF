@@ -1,0 +1,104 @@
+import { useId, useState } from 'react'
+import { ChartNoAxesCombined, List, ReceiptText } from 'lucide-react'
+import {
+  Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
+} from 'recharts'
+import { number, printDate } from '../api'
+import type { Chart } from '../types'
+
+const COLORS = ['#247b61', '#9c6c33', '#749e92', '#566d95']
+const KIND = { synthetic_observed: 'Synthetic records', projection: 'Modeled projection', simulation: 'Simulation' }
+
+type Props = { chart: Chart; openEvidence: (ids: string[]) => void }
+
+export function ChartCard({ chart, openEvidence }: Props) {
+  const [table, setTable] = useState(false)
+  const gradient = useId().replace(/[^a-zA-Z0-9]/g, '')
+  const plotSeries = chart.series.filter((series) => series.key !== 'visits')
+  const hasData = chart.rows.some((row) => plotSeries.some(({ key }) => typeof row[key] === 'number'))
+  const horizontal = chart.id === 'department-waits' || chart.type === 'funnel' || chart.id === 'capacity'
+  const isLine = chart.type === 'line'
+  const useTable = table || chart.type === 'table'
+  const height = horizontal ? Math.max(180, chart.rows.length * (chart.id === 'department-waits' ? 29 : 37) + 32) : 230
+  const tick = { fill: '#52645d', fontSize: 11 }
+
+  return (
+    <section className="card chart-card" aria-label={chart.title}>
+      <div className="card-top">
+        <div>
+          <h2>{chart.title}</h2>
+          <p className="subtle">{KIND[chart.data_kind]} · {printDate(chart.period.start)}–{printDate(chart.period.end, true)}</p>
+        </div>
+        <div className="toggles">
+          <button type="button" className="icon-button" aria-label={table ? 'Show chart' : 'Show accessible table'}
+            aria-pressed={table} title={table ? 'Show chart' : 'Show table'} onClick={() => setTable(!table)}>
+            {table ? <ChartNoAxesCombined size={17} /> : <List size={17} />}
+          </button>
+          <button className="text-button chart-proof" onClick={() => openEvidence(chart.evidence_ids)}>
+            <ReceiptText size={16} /> <span>Proof</span>
+          </button>
+        </div>
+      </div>
+      {useTable ? (
+        <div className="table-scroll"><table>
+          <caption className="sr-only">{chart.title}</caption>
+          <thead><tr><th scope="col">{isLine ? 'Week of' : 'Group'}</th>
+            {chart.series.map((series) => <th key={series.key} scope="col">{series.label} ({series.unit})</th>)}
+          </tr></thead>
+          <tbody>{chart.rows.map((row, index) => <tr key={index}>
+            <th scope="row">{row[chart.x_key] ?? '—'}</th>
+            {chart.series.map(({ key }) => <td key={key}>
+              {typeof row[key] === 'number' ? number.format(row[key]) : row[key] ?? 'Unavailable'}
+            </td>)}
+          </tr>)}</tbody>
+        </table></div>
+      ) : !hasData ? (
+        <div className="chart-empty">Measurements are unavailable for this scope.</div>
+      ) : (
+        <>
+          <div className="chart-legend">
+            {plotSeries.map((series, index) => <span key={series.key}>
+              <i style={{ background: COLORS[index] }} />{series.label}
+            </span>)}
+          </div>
+          <div className="chart-plot" style={{ height }}>
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
+              {isLine ? (
+                <AreaChart data={chart.rows} margin={{ top: 10, right: 11, bottom: 0, left: -14 }}>
+                  <defs>
+                    <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={COLORS[0]} stopOpacity={0.18} />
+                      <stop offset="100%" stopColor={COLORS[0]} stopOpacity={0.035} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} stroke="#e6ebe6" strokeDasharray="3 4" />
+                  <XAxis dataKey={chart.x_key} axisLine={false} tickLine={false} tick={tick} tickMargin={10} minTickGap={15} />
+                  <YAxis axisLine={false} tickLine={false} tick={tick} tickMargin={6} tickCount={5} />
+                  <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #dce5de' }} />
+                  {plotSeries.map((series, index) => <Area key={series.key} type="monotone" dataKey={series.key}
+                    name={series.label} isAnimationActive={false} strokeWidth={index === 0 ? 2.6 : 1.9}
+                    strokeDasharray={index === 0 ? undefined : '5 4'} stroke={COLORS[index]}
+                    fill={index === 0 ? 'url(#' + gradient + ')' : 'transparent'} activeDot={{ r: 4 }} />)}
+                </AreaChart>
+              ) : (
+                <BarChart data={chart.rows} layout={horizontal ? 'vertical' : 'horizontal'} barGap={3}
+                  margin={{ top: 3, right: 12, bottom: 0, left: horizontal ? 3 : -14 }}>
+                  <CartesianGrid vertical={horizontal} horizontal={!horizontal} stroke="#e6ebe6" strokeDasharray="3 4" />
+                  <XAxis type={horizontal ? 'number' : 'category'} dataKey={horizontal ? undefined : chart.x_key}
+                    axisLine={false} tickLine={false} tick={tick} tickMargin={8} />
+                  <YAxis type={horizontal ? 'category' : 'number'} dataKey={horizontal ? chart.x_key : undefined}
+                    axisLine={false} tickLine={false} tick={tick} width={horizontal ? 125 : 42} />
+                  <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #dce5de' }} />
+                  {plotSeries.map((series, index) => <Bar key={series.key} dataKey={series.key} name={series.label}
+                    fill={COLORS[index]} isAnimationActive={false} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+                    maxBarSize={horizontal ? 12 : 42} />)}
+                </BarChart>
+              )}
+            </ResponsiveContainer>
+          </div>
+        </>
+      )}
+      {chart.notes.length > 0 && <p className="chart-note">{chart.notes.join(' ')}</p>}
+    </section>
+  )
+}

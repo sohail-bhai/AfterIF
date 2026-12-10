@@ -1,0 +1,219 @@
+export type Row = Record<string, string | number | null>
+export type DataKind = 'synthetic_observed' | 'projection' | 'simulation'
+export type Period = { start: string; end: string }
+export type Scope = { period: Period; department_ids: string[]; excluded_department_ids: string[] }
+export type Dataset = { version: string; content_hash: string; seed: number; history_start: string; as_of: string }
+export type Department = { id: string; name: string; source_system: string; source_schema: number }
+export type Health = {
+  status: 'ok'
+  app_version: string
+  provider_mode: 'demo' | 'configured'
+  simulation_available: boolean
+}
+export type Metadata = {
+  dataset: Dataset
+  workspace: string
+  departments: Department[]
+  minimum_cohort_n: number
+  service_scope: string
+  supported_questions: string[]
+}
+
+export type Evidence = {
+  id: string
+  metric_id: string
+  title: string
+  value: unknown
+  unit: string
+  scope: Scope
+  source_tables: string[]
+  sample_n: number | null
+  missing_n: number | null
+  definition: string
+  formula: string
+  query_id: string
+  dataset_version: string
+  generated_at: string
+  data_kind: DataKind
+  limitations: string[]
+}
+
+export type Chart = {
+  id: string
+  type: 'line' | 'bar' | 'funnel' | 'histogram' | 'table'
+  title: string
+  x_key: string
+  series: { key: string; label: string; unit: string }[]
+  rows: Row[]
+  evidence_ids: string[]
+  period: Period
+  data_kind: DataKind
+  notes: string[]
+}
+
+export type Overview = {
+  dataset: Dataset
+  scope: Scope
+  scenario_anchors: { value: string; label: string }[]
+  metrics: { id: string; label: string; value: number | null; unit: string; detail: string; evidence_ids: string[] }[]
+  charts: Chart[]
+  evidence: Evidence[]
+}
+
+export type GoalMetric = 'median_first_wait_days' | 'backlog_end' | 'p90_wait_days' | 'overdue_rate'
+export type Goal = { metric: GoalMetric; value: number; horizon_weeks: number }
+export type Constraints = {
+  budget_inr: number | null
+  hiring_policy: 'no_permanent' | 'none' | 'any' | null
+  max_lead_weeks: number | null
+  max_overtime_hours: number | null
+}
+export type ScenarioName = 'normal' | 'high_demand' | 'exams' | 'staff_shortage' | 'combined' | 'custom'
+export type Scenario = { name: ScenarioName; demand_increase_pct: number; staff_unavailable: number }
+export type Context = {
+  scope: Scope
+  baseline_version: string
+  target: Goal | null
+  constraints: Constraints
+  scenario: Scenario
+}
+export type Finding = { text: string; type: 'observed' | 'projected' | 'hypothesis'; evidence_ids: string[] }
+export type Answer = {
+  conversation_id: string
+  message_id: string
+  provider_mode: 'demo' | 'provider' | 'fallback'
+  status: 'ok' | 'needs_clarification' | 'insufficient_data'
+  intent: string
+  context: Context
+  summary: string
+  findings: Finding[]
+  charts: Chart[]
+  evidence: Evidence[]
+  limitations: string[]
+  suggested_followups: string[]
+  simulation_offer: boolean
+  preview_result_id: string | null
+  tool_trace: { tool: string; status: 'complete'; elapsed_ms: number }[]
+}
+export type Exchange = { question: string; answer: Answer }
+export type Conversation = { id: string; context: Context; exchanges: Exchange[] }
+
+export type Plan = {
+  id: string
+  label: string
+  temporary_staff: number
+  expedite_intake: boolean
+  recover_slots: boolean
+  modeled_cost_inr: number
+  lead_weeks: number
+}
+export type Outcome = {
+  arrivals: number
+  served: number
+  pending: number
+  pending_over_21: number
+  pending_p90_days: number | null
+  mean_wait_days: number | null
+  median_wait_days: number | null
+  p90_wait_days: number | null
+  final_four_week_median_days: number | null
+  final_four_week_p90_days: number | null
+  completed_over_21: number
+  completion_rate: number
+  overdue_rate: number
+  available_slots: number
+  unused_slots: number
+  utilization_pct: number | null
+}
+export type Guardrail = {
+  name: 'Effectiveness' | 'Feasibility' | 'Equity' | 'Resilience' | 'Evidence'
+  status: 'pass' | 'fail' | 'not_assessed'
+  threshold: string
+  explanation: string
+  evidence_ids: string[]
+}
+export type PlanResult = {
+  plan: Plan
+  outcome: Outcome
+  scenarios: {
+    name: ScenarioName; label: string; samples: number; target_fraction: number; outcome: Outcome
+  }[]
+  target_fraction: number
+  worst_overdue_rate: number
+  final_median_band: [number | null, number | null]
+  guardrails: Guardrail[]
+  cohorts: {
+    department: string
+    label: string
+    status: Guardrail['status']
+    largest_p90_increase_days: number | null
+    largest_completion_drop_pp: number | null
+    largest_overdue_increase_pp: number | null
+  }[]
+  eligible: boolean
+  evidence_ids: string[]
+}
+export type Simulation = {
+  id: string
+  target: Goal
+  baseline: PlanResult
+  candidates: PlanResult[]
+  rejected: { plan: Plan; reasons: string[] }[]
+  qualifying_plan_id: string | null
+  assumptions: string[]
+  validation: string
+  reverse: {
+    required_weekly: number
+    additional_weekly: number
+    historic_weekly: number
+    intake_weekly: number
+    opening_pending: number
+    evidence_ids: string[]
+  } | null
+  evidence: Evidence[]
+  run_meta: {
+    model_version: string
+    dataset_version: string
+    input_hash: string
+    seed: number
+    futures: number
+    actual_runs: number
+    planned_runs: number
+    catalogue_size: number
+    candidates_tested: number
+    feasible_untested: number
+    elapsed_ms: number
+    mode: 'preview' | 'parallel'
+    status: 'complete' | 'partial'
+  }
+  projected_start: string
+  projected_end: string
+}
+export type Job = {
+  id: string
+  status: 'queued' | 'running' | 'complete' | 'partial' | 'cancelled' | 'failed'
+  input_hash: string
+  processed: number
+  total_planned: number
+  elapsed_ms: number
+  result_id: string | null
+  error: string | null
+  cache_hit: boolean
+}
+export type Decision = {
+  id: string
+  state: 'draft' | 'approved'
+  request: { result_id: string; plan_id: string; owner_role: string; review_date: string; rationale: string }
+  plan: PlanResult
+  baseline: Outcome
+  target: Goal
+  assumptions: string[]
+  evidence: Evidence[]
+  model_version: string
+  dataset_version: string
+  actions: string[]
+  contingency: string
+  created_at: string
+  approved_at: string | null
+  followup: 'Awaiting follow-up data'
+}

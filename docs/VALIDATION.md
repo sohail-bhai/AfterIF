@@ -1,5 +1,21 @@
 # Validation · 10 December 2026
 
+## Immersive campus and investigation
+
+Developed the opt-in campus experiment on a separate branch and compared the Branch stage with the previous lab on real seeded results before changing the default. The lab offers **Classic view**, also available at `/?lab=classic`. Switching views reuses the completed run. The campus is a conceptual site model, and its moving markers encode aggregate flow and queue density.
+
+| Check | Result |
+| --- | --- |
+| Production build and browser regression | TypeScript and the Vite build passed. All 11 Edge checks passed, including evidence and tool inspection, eight playback stages, switching the renderer, a paused canvas, reduced motion, the decision handoff after inspecting an alternative, and persisted local approval. |
+| Backend | All 33 tests and Ruff passed. The existing Starlette TestClient deprecation warning appeared. |
+| Visual walkthrough | Captured the investigation, evidence, setup, all eight stages, decision brief and both CrashTest states at 1920 × 1080, 1440 × 900, 1366 × 768, 1024 × 768 and 390 × 844. The expanded scene held its position between stages. All desktop stages fit without scrolling. The narrow layout uses one campus camera, paired readouts and pinned transport controls. |
+| Motion and frame pacing | The browser rehearsal reached Decide 13.7 seconds after Assemble began. At 1366 × 768 a separate stand-alone Edge run sampled 2,148 animation frames, with 6.9 ms median, 7.1 ms p95 and 14 ms maximum intervals. Edge reported the native decision snapshot ready. The 23.3-second motion recording passed a full decode, and the assembly, branch, handoff and CrashTest reveal were inspected in the frame sequence. |
+| Live local demo | Port 8000 served the production build. The verification used synthetic university data and the offline analyst. |
+
+The 20-day, eight-week case with a ₹2,00,000 cap and no permanent hiring produced 158 plan–future runs. All three displayed worlds started with 516 pending referrals. Under the selected 20% demand shock the no-action campus finished at 1,039.8 pending and the qualifying campus finished at 432. Across the tested futures, four temporary staff plus slot recovery projected an 18.5-day final-period median vs 37.4 days with no action, at a modeled ₹1,92,250.
+
+CrashTest first showed whole-horizon medians of 21.4 and 21.1 days. The reveal showed 54.2% of completed visits over 21 days with expedited intake (739.6 / 1,364.5) and 45.9% with slot recovery (622 / 1,355.1). Pending referrals use their own denominator. Local captures and the before-and-after comparison are in `.afterif/immersive-campus/`.
+
 ## Premium workspace and motion overhaul
 
 Verified on Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.

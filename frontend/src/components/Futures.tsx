@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react'
 import { ArrowUpRight, Check, ChevronRight, CircleMinus, FlaskConical, GitFork, Play, ReceiptText, Shield, X } from 'lucide-react'
 import { api, number, printDate, rupees } from '../api'
 import { FutureTrajectory } from './FutureTrajectory'
+import { TailComparison } from './TailComparison'
 import type {
-  Context, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Simulation,
+  Context, DecisionObjective, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Simulation,
 } from '../types'
 
 const METRICS: Record<GoalMetric, { label: string; unit: string }> = {
@@ -17,6 +18,12 @@ const SCENARIOS: Record<ScenarioName, string> = {
   staff_shortage: 'Two staff unavailable', combined: 'Combined demand and staffing shock', custom: 'Custom stress',
 }
 const DEFAULT_SCENARIOS = (Object.keys(SCENARIOS) as ScenarioName[]).filter((item) => item !== 'custom')
+const OBJECTIVES: Record<DecisionObjective, string> = {
+  robust: 'Most resilient',
+  minimum_cost: 'Lowest qualifying cost',
+  best_outcome: 'Best target outcome',
+  least_added_capacity: 'Fewest added weekly slots',
+}
 const ACTIVE = ['queued', 'running']
 const SAVED_JOB = 'afterif-comparison-job'
 
@@ -28,6 +35,8 @@ type Inputs = {
   hiring: 'no_permanent' | 'any' | 'none'
   lead: string
   overtime: string
+  maxStaff: string
+  objective: DecisionObjective
   scenario: ScenarioName
   shockDemand: string
   shockStaff: string
@@ -47,6 +56,8 @@ function inputsFrom(context: Context | undefined, seed: number): Inputs {
     hiring: context?.constraints.hiring_policy ?? 'no_permanent',
     lead: context?.constraints.max_lead_weeks?.toString() ?? '',
     overtime: context?.constraints.max_overtime_hours?.toString() ?? '',
+    maxStaff: context?.constraints.max_temporary_staff?.toString() ?? '',
+    objective: context?.objective ?? 'robust',
     scenario: context?.scenario.name ?? 'normal',
     shockDemand: String(context?.scenario.name === 'custom' ? context.scenario.demand_increase_pct : 20),
     shockStaff: String(context?.scenario.name === 'custom' ? context.scenario.staff_unavailable : 2),
@@ -179,8 +190,10 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
         budget_inr: values.budget ? Number(values.budget) : null,
         hiring_policy: values.hiring, max_lead_weeks: values.lead ? Number(values.lead) : null,
         max_overtime_hours: values.overtime ? Number(values.overtime) : null,
+        max_temporary_staff: values.maxStaff ? Number(values.maxStaff) : null,
       },
       scenario: spec(values.scenario, values),
+      objective: values.objective,
       baseline_version: overview.dataset.version,
       seed: Number(values.seed),
     }
@@ -256,8 +269,8 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
                 <option value="no_permanent">No permanent hiring</option><option value="none">No hiring at all</option>
                 <option value="any">Allow catalogue staffing</option>
               </select></label>
-              <label>Preview scenario<select value={form.scenario} onChange={(event) => update('scenario', event.target.value as ScenarioName)}>
-                {Object.entries(SCENARIOS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+              <label>Ranking objective<select value={form.objective} onChange={(event) => update('objective', event.target.value as DecisionObjective)}>
+                {Object.entries(OBJECTIVES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
               </select></label>
             </div>
             <details className="plan-settings">
@@ -285,6 +298,11 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
                   onChange={(event) => update('lead', event.target.value)} /></label>
                 <label>Maximum overtime hours<input type="number" min="0" max="500" step="any" placeholder="Optional"
                   value={form.overtime} onChange={(event) => update('overtime', event.target.value)} /></label>
+                <label>Temporary staffing cap<input type="number" min="0" max="20" placeholder="Optional"
+                  value={form.maxStaff} onChange={(event) => update('maxStaff', event.target.value)} /></label>
+                <label>Preview scenario<select value={form.scenario} onChange={(event) => update('scenario', event.target.value as ScenarioName)}>
+                  {Object.entries(SCENARIOS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select></label>
                 {form.searchDepth === 'deep' && <label>Candidate cap<input type="number" min="1" max="143" placeholder="Use compute budget"
                   value={form.maxCandidates} onChange={(event) => update('maxCandidates', event.target.value)} /></label>}
               </div>
@@ -348,7 +366,8 @@ function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onD
     backlog_end: 'pending', overdue_rate: 'overdue_rate',
   }
   const field = targetField[result.target.metric]
-  const closest = result.candidates.reduce<PlanResult | undefined>((best, item) => {
+  const closest = result.candidates.find((item) => item.plan.id === result.closest_plan_id) ??
+    result.candidates.reduce<PlanResult | undefined>((best, item) => {
     const value = item.outcome[field]
     if (value === null) return best
     const previous = best?.outcome[field]
@@ -371,13 +390,14 @@ function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onD
             'The current constraints exclude all interventions in the catalogue.'}</span></>}
       </p>
       <div className="run-facts">
+        <span>Objective · <b>{OBJECTIVES[result.objective ?? 'robust']}</b></span>
         <span><b>{number.format(run.actual_runs)}</b> actual runs</span><span><b>{run.futures}</b> paired futures</span>
         <span><b>{run.candidates_tested}</b> tested · {result.rejected.length} excluded · {run.feasible_untested} untested</span>
         <span>Seed <b>{run.seed}</b></span><span><b>{number.format(run.elapsed_ms)}</b> ms</span>
         {run.max_referrals_per_future != null && <span>Largest future · <b>{number.format(run.max_referrals_per_future)}</b> modeled journeys</span>}
       </div>
       {!qualifying && closest && <p className="subtle">
-        Lowest modeled {METRICS[result.target.metric].label.toLowerCase()} · {closest.plan.label}
+        Closest tested outcome · {closest.plan.label}
         {' '}({quantity(closest.outcome[field], ' ' + METRICS[result.target.metric].unit)})
         {' '}<button className="text-button" onClick={() => onEvidence(closest.evidence_ids)} aria-label="Open proof for the lowest modeled outcome">
           <ReceiptText size={14} /> Proof
@@ -455,11 +475,15 @@ function CrashTest({ result, option, onEvidence, onDraft, disabled }: {
       <button className="text-button chart-proof" onClick={() => onEvidence(option.evidence_ids)}><ReceiptText size={16} /> Proof</button>
     </div>
     <div className="rail-grid">{option.guardrails.map((gate) => (
-      <article key={gate.name} className="rail">
+      <article key={gate.name} className={'rail ' + gate.status}>
         <h3>{gate.name}</h3><TestStatus status={gate.status} />
         <p>{gate.explanation}</p><small>{gate.threshold}</small>
       </article>
     ))}</div>
+    {option.added_weekly_slots != null && <p className="subtle capacity-context">
+      Modeled added scheduled capacity · {quantity(option.added_weekly_slots)} slots per week on average
+    </p>}
+    <TailComparison result={result} option={option} onEvidence={onEvidence} />
     <div className="crash-grid">
       <section>
         <h3>Waits and access across the horizon</h3>
@@ -482,9 +506,11 @@ function CrashTest({ result, option, onEvidence, onDraft, disabled }: {
     </div>
     <details className="comparison-details"><summary>Department access checks</summary>
       <div className="table-scroll"><table><thead><tr><th scope="col">Source department</th><th scope="col">Check</th>
-        <th scope="col">Max P90 increase</th><th scope="col">Max completion drop</th><th scope="col">Max overdue increase</th>
-      </tr></thead><tbody>{option.cohorts.map((item) => <tr key={item.department}><th scope="row">{item.label}</th>
-        <td><TestStatus status={item.status} /></td><td>{quantity(item.largest_p90_increase_days, ' d')}</td>
+        <th scope="col">Paired P90</th><th scope="col">Max P90 increase</th><th scope="col">Max completion drop</th><th scope="col">Max overdue increase</th>
+      </tr></thead><tbody>{option.cohorts.map((item) => <tr key={item.department} className={item.status === 'fail' ? 'cohort-risk' : ''}>
+        <th scope="row">{item.label}</th><td><TestStatus status={item.status} /></td>
+        <td>{quantity(item.baseline_p90_days ?? null, ' d')} → {quantity(item.plan_p90_days ?? null, ' d')}</td>
+        <td>{quantity(item.largest_p90_increase_days, ' d')}</td>
         <td>{quantity(item.largest_completion_drop_pp, ' pp')}</td><td>{quantity(item.largest_overdue_increase_pp, ' pp')}</td>
       </tr>)}</tbody></table></div>
     </details>

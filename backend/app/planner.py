@@ -1,7 +1,9 @@
+import json
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
 from difflib import get_close_matches
+from time import perf_counter
 
 import httpx
 
@@ -58,7 +60,7 @@ def apply_patch(context: Context, request: ChatRequest) -> Context:
     if not patch:
         return context.model_copy(deep=True)
     merged = context.model_dump()
-    for field in ("scope", "target", "scenario"):
+    for field in ("scope", "target", "scenario", "objective"):
         if field in patch.model_fields_set:
             value = getattr(patch, field)
             if field == "target" or value is not None:
@@ -170,12 +172,24 @@ def update_decision(text: str, context: Context) -> None:
     deadline = re.search(r"\b(?:implementation|lead time|launch|start)\s+(?:within|under|in|by)\s+(\d+)\s+weeks?\b", text)
     if deadline:
         supplied["max_lead_weeks"] = int(deadline[1])
+    staff_cap = re.search(r"\b(?:limit to|at most|no more than|maximum(?: of)?)\s+(\d+|one|two|three|four|five)\s+(?:temporary|contract)\s+(?:staff|counsellors?)\b", text)
+    if staff_cap:
+        supplied["max_temporary_staff"] = WORDS[staff_cap[1]] if staff_cap[1] in WORDS else int(staff_cap[1])
     context.constraints = Constraints.model_validate(supplied)
+
+    if re.search(r"\b(minimum cost|lowest cost|cheapest|costs the least|least expensive)\b", text):
+        context.objective = "minimum_cost"
+    elif re.search(r"\b(best achievable|best outcome|shortest waits|minimi[sz]e (?:the )?(?:backlog|waits?|overdue))\b", text):
+        context.objective = "best_outcome"
+    elif re.search(r"\b(required (?:additional )?capacity|how much (?:extra|additional) capacity|fewest (?:extra )?slots|minim(?:um|ize) (?:added|extra) capacity)\b", text):
+        context.objective = "least_added_capacity"
+    elif re.search(r"\b(most (?:robust|resilient)|rank by resilience)\b", text):
+        context.objective = "robust"
 
     horizon = re.search(r"\b(?:in|within|over|by)\s+(\d+)\s+weeks?\b", text)
     weeks = int(horizon[1]) if horizon else context.target.horizon_weeks if context.target else 8
     days = re.search(r"\b(?:to|under|below|within|at most|of|target(?: is)?)\s+(\d+(?:\.\d+)?)\s*(?:calendar )?days?\b", text)
-    overdue = re.search(r"\b(?:overdue rate|pending overdue).*?(?:to|under|below|of)\s+(\d+(?:\.\d+)?)\s*%", text)
+    overdue = re.search(r"\b(?:overdue[- ]rate|overdue share|pending overdue).*?(?:to|under|below|of)\s+(\d+(?:\.\d+)?)\s*%", text)
     backlog = re.search(r"\b(?:backlog|pending|waiting list).*?(?:\bto|\bunder|\bbelow|\bof)\s+(\d[\d,]*)(?![\d.])", text)
     if overdue:
         context.target = Goal(metric="overdue_rate", value=float(overdue[1]), horizon_weeks=weeks)
@@ -213,8 +227,9 @@ def provider_operation(settings: Settings, messages: list[dict], tools: list[dic
     ):
         raise ValueError("Invalid provider endpoint.")
     with httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False) as client:
-        response = client.post(
-            endpoint, headers={"Authorization": f"Bearer {settings.llm_api_key}"},
+        deadline = perf_counter() + timeout
+        with client.stream(
+            "POST", endpoint, headers={"Authorization": f"Bearer {settings.llm_api_key}"},
             json={
                 "model": settings.llm_model,
                 "max_completion_tokens": 900,
@@ -222,11 +237,14 @@ def provider_operation(settings: Settings, messages: list[dict], tools: list[dic
                 "tools": tools,
                 "tool_choice": "required",
             },
-        )
-        response.raise_for_status()
-        if len(response.content) > 65_536:
-            raise ValueError("Provider response exceeded the workspace limit.")
-        calls = response.json()["choices"][0]["message"]["tool_calls"]
+        ) as response:
+            response.raise_for_status()
+            content = bytearray()
+            for chunk in response.iter_bytes():
+                if len(content) + len(chunk) > 65_536 or perf_counter() > deadline:
+                    raise ValueError("Provider response exceeded the workspace time or size limit.")
+                content.extend(chunk)
+        calls = json.loads(content)["choices"][0]["message"]["tool_calls"]
     if not isinstance(calls, list) or not 1 <= len(calls) <= 4:
         raise ValueError("Provider returned an invalid tool-call batch.")
     return calls
@@ -250,7 +268,9 @@ def classify(request: ChatRequest, context: Context, previous: Operation, reposi
     )
     if filter_only and operation in {"unsupported", "departments"}:
         operation = previous
-    if (updated.target, updated.constraints, updated.scenario) != (context.target, context.constraints, context.scenario):
+    if (updated.target, updated.constraints, updated.scenario, updated.objective) != (
+        context.target, context.constraints, context.scenario, context.objective
+    ):
         operation = "decision"
     repeat = bool(filter_only and (operation == previous or re.search(r"\b(?:rerun|re-run|same)\b", text)))
     return Plan(operation, updated, repeat=repeat)

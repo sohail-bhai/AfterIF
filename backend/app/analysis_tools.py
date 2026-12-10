@@ -7,7 +7,7 @@ from .analyst import Report, analyze, forecast
 from .analytics import Analytics, MIN_SAMPLE, finding, numeric, prior_period, validate_scope, week_scope
 from .data.repository import Repository
 from .schemas import (
-    Constraints, Context, Contract, Finding, Goal, Key, Keys, Operation, Period, Scenario, Scope, Series,
+    Constraints, Context, Contract, DecisionObjective, Finding, Goal, Key, Keys, Operation, Period, Scenario, Scope, Series,
 )
 
 
@@ -124,6 +124,7 @@ class RefineContext(Contract):
     target: Goal | None = None
     constraints: Constraints | None = None
     scenario: Scenario | None = None
+    objective: DecisionObjective | None = None
 
 
 class FinishInvestigation(Contract):

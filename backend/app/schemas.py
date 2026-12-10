@@ -13,6 +13,7 @@ Keys = Annotated[list[Key], Field(max_length=12)]
 Operation = Literal["investigate", "departments", "referrals", "waits", "backlog",
                     "capacity", "funnel", "quality", "forecast", "decision", "unsupported"]
 GoalMetric = Literal["median_first_wait_days", "backlog_end", "p90_wait_days", "overdue_rate"]
+DecisionObjective = Literal["robust", "minimum_cost", "best_outcome", "least_added_capacity"]
 ScenarioName = Literal["normal", "high_demand", "exams", "staff_shortage", "combined", "custom"]
 
 
@@ -52,6 +53,7 @@ class Constraints(Contract):
     hiring_policy: Literal["no_permanent", "none", "any"] | None = None
     max_lead_weeks: int | None = Field(default=None, ge=0, le=12)
     max_overtime_hours: float | None = Field(default=None, ge=0, le=500)
+    max_temporary_staff: int | None = Field(default=None, ge=0, le=20)
 
 
 class Scenario(Contract):
@@ -72,6 +74,7 @@ class Context(Contract):
     target: Goal | None = None
     constraints: Constraints = Field(default_factory=Constraints)
     scenario: Scenario = Field(default_factory=Scenario)
+    objective: DecisionObjective = "robust"
 
 
 class ContextPatch(Contract):
@@ -79,6 +82,7 @@ class ContextPatch(Contract):
     target: Goal | None = None
     constraints: Constraints | None = None
     scenario: Scenario | None = None
+    objective: DecisionObjective | None = None
 
 
 class Evidence(Contract):

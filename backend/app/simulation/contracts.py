@@ -3,10 +3,16 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from ..schemas import Constraints, Context, Contract, Evidence, Goal, Key, Scenario, Scope
+from ..schemas import Constraints, Context, Contract, DecisionObjective, Evidence, Goal, Key, Scenario, Scope
 
 
 MODEL_VERSION = "routine-queue-v2"
+OBJECTIVE_LABELS = {
+    "robust": "Most resilient",
+    "minimum_cost": "Lowest qualifying cost",
+    "best_outcome": "Best target outcome",
+    "least_added_capacity": "Fewest added weekly slots",
+}
 SCENARIO_NAMES = {
     "normal": "Normal", "high_demand": "Demand +20%", "exams": "Exam period",
     "staff_shortage": "Two staff unavailable", "combined": "Demand +20% and two staff unavailable",
@@ -21,6 +27,7 @@ class PreviewRequest(Contract):
     scenario: Scenario = Field(default_factory=Scenario)
     baseline_version: Key
     seed: int = Field(default=74, ge=0, le=2**31 - 1)
+    objective: DecisionObjective = "robust"
 
 
 class JobRequest(PreviewRequest):
@@ -115,6 +122,9 @@ class CohortComparison(Contract):
     largest_p90_increase_days: float | None
     largest_completion_drop_pp: float | None
     largest_overdue_increase_pp: float | None
+    paired_runs: int | None = None
+    baseline_p90_days: float | None = None
+    plan_p90_days: float | None = None
 
 
 class PlanResult(Contract):
@@ -128,6 +138,7 @@ class PlanResult(Contract):
     cohorts: list[CohortComparison] = Field(default_factory=list)
     eligible: bool = False
     evidence_ids: list[Key] = Field(default_factory=list)
+    added_weekly_slots: float | None = None
 
 
 class Rejected(Contract):
@@ -180,6 +191,8 @@ class SimulationResult(Contract):
     projected_start: date
     projected_end: date
     planning_context: Context | None = None
+    objective: DecisionObjective = "robust"
+    closest_plan_id: Key | None = None
 
 
 class JobStatus(Contract):

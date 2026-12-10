@@ -43,6 +43,7 @@ export function ContextSummary({ context }: { context: Context }) {
     {constraints.budget_inr !== null && <span>Budget {rupees.format(constraints.budget_inr)}</span>}
     {constraints.hiring_policy === 'no_permanent' && <span>No permanent hiring</span>}
     {constraints.hiring_policy === 'none' && <span>No hiring, including temporary</span>}
+    {constraints.max_temporary_staff != null && <span>Up to {constraints.max_temporary_staff} temporary staff</span>}
     {target && <span>{target.horizon_weeks}-week goal</span>}
   </div>
 }

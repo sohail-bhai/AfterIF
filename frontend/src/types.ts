@@ -62,12 +62,14 @@ export type Overview = {
 }
 
 export type GoalMetric = 'median_first_wait_days' | 'backlog_end' | 'p90_wait_days' | 'overdue_rate'
+export type DecisionObjective = 'robust' | 'minimum_cost' | 'best_outcome' | 'least_added_capacity'
 export type Goal = { metric: GoalMetric; value: number; horizon_weeks: number }
 export type Constraints = {
   budget_inr: number | null
   hiring_policy: 'no_permanent' | 'none' | 'any' | null
   max_lead_weeks: number | null
   max_overtime_hours: number | null
+  max_temporary_staff?: number | null
 }
 export type ScenarioName = 'normal' | 'high_demand' | 'exams' | 'staff_shortage' | 'combined' | 'custom'
 export type Scenario = { name: ScenarioName; demand_increase_pct: number; staff_unavailable: number }
@@ -77,6 +79,7 @@ export type Context = {
   target: Goal | null
   constraints: Constraints
   scenario: Scenario
+  objective?: DecisionObjective
 }
 export type Finding = { text: string; type: 'observed' | 'projected' | 'hypothesis'; evidence_ids: string[] }
 export type ToolStep = { tool: string; status: 'complete'; elapsed_ms: number }
@@ -158,9 +161,13 @@ export type PlanResult = {
     largest_p90_increase_days: number | null
     largest_completion_drop_pp: number | null
     largest_overdue_increase_pp: number | null
+    paired_runs?: number | null
+    baseline_p90_days?: number | null
+    plan_p90_days?: number | null
   }[]
   eligible: boolean
   evidence_ids: string[]
+  added_weekly_slots?: number | null
 }
 export type Simulation = {
   id: string
@@ -203,6 +210,8 @@ export type Simulation = {
   projected_start: string
   projected_end: string
   planning_context?: Context | null
+  objective?: DecisionObjective
+  closest_plan_id?: string | null
 }
 export type Job = {
   id: string

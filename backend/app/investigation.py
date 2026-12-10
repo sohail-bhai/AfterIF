@@ -19,7 +19,7 @@ from .config import Settings
 from .data.repository import Repository
 from .schemas import ChatAnswer, ChatRequest, Constraints, Context, Contract, Conversation, Evidence, Finding, Goal, Period, SavedQuery, ToolStep
 from .simulation.compare import TimeBudgetReached, compare, prepare, store_result
-from .simulation.contracts import PreviewRequest, SimulationResult
+from .simulation.contracts import OBJECTIVE_LABELS, PreviewRequest, SimulationResult
 
 
 TOOL_DEFINITIONS = {
@@ -101,6 +101,16 @@ def comparison_report(result: SimulationResult, selected: str | None = None, *, 
                         "Which proposal costs the least while meeting the target?",
                         "What evidence would change this recommendation?",
                     ])
+    if len(result.baseline.scenarios) == 1 and result.baseline.scenarios[0].name != "normal":
+        baseline = result.baseline.scenarios[0]
+        label = baseline.label
+        if baseline.name == "custom" and result.planning_context:
+            scenario = result.planning_context.scenario
+            label += f" with {numeric(scenario.demand_increase_pct)}% more referrals and {scenario.staff_unavailable} staff unavailable"
+        report.findings.append(Finding(
+            text=f"Under {label.lower()}, no action leaves {numeric(baseline.outcome.pending)} referrals pending at horizon end.",
+            type="projected", evidence_ids=result.baseline.evidence_ids,
+        ))
     if plan:
         if plan.eligible:
             report.summary = "This modeled intervention passed the operational checks and the independent seed check."
@@ -108,6 +118,8 @@ def comparison_report(result: SimulationResult, selected: str | None = None, *, 
             report.summary = "At least one tested action reached the goal and service safeguards in this preview."
         else:
             report.summary = "The tested actions did not clear every goal and service safeguard in this comparison."
+        if explanation:
+            report.summary += " The selected objective was " + OBJECTIVE_LABELS[result.objective].lower() + "."
         proof = next(item for item in result.evidence if item.id in plan.evidence_ids)
         base = result.baseline.outcome
         o = plan.outcome
@@ -195,6 +207,8 @@ class Investigation:
             current.target = params.target
         if params.scenario:
             current.scenario = params.scenario
+        if params.objective:
+            current.objective = params.objective
         if params.constraints:
             current.constraints = Constraints.model_validate(
                 current.constraints.model_dump() | params.constraints.model_dump(exclude_none=True)
@@ -250,7 +264,7 @@ class Investigation:
             return Report("Set a median, P90, overdue-rate or backlog goal to compare operational actions."), []
         request = PreviewRequest(
             target=goal, scope=self.context.scope, constraints=self.context.constraints,
-            scenario=self.context.scenario, baseline_version=self.context.baseline_version,
+            scenario=self.context.scenario, baseline_version=self.context.baseline_version, objective=self.context.objective,
         )
         try:
             preview = compare(self.repository, prepare(self.repository, request), timeout=5)

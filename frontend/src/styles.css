@@ -558,6 +558,16 @@ tr:last-child td, tr:last-child th { border-bottom: 0; }
 .rail-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin-bottom: 14px; }
 .rail { border: 1px solid var(--border); padding: 9px; border-radius: 8px; background: #fafcf9; }
 .rail h3, .crash-grid h3, .decision-entry h3 { font-size: 12px; margin-bottom: 6px; }
+.rail.fail { background: #fff8f5; border-color: #ebd0c7; }
+.rail.not_assessed { background: #f6f7f2; }
+.capacity-context { margin-bottom: 10px; }
+.tail-comparison { display: grid; gap: 8px; margin: 0 0 16px; }
+.tail-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.tail-heading label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 11px; }
+.tail-heading select { min-height: 31px; max-width: min(380px, 72vw); padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px; background: #fcfdfa; }
+.tail-warning { display: flex; align-items: center; gap: 5px; color: #903b29; font-size: 12px; }
+.tail-note { color: var(--muted); font-size: 11.5px; line-height: 1.45; }
+.cohort-risk { background: #fff0eb; }
 .rail p, .rail small { color: var(--muted); line-height: 1.45; }
 .rail p { font-size: 11px; margin: 7px 0 5px; }
 .rail small { font-size: 10px; }

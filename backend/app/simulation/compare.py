@@ -13,7 +13,7 @@ from ..analytics import Analytics, MIN_SAMPLE, quantile, validate_scope
 from ..data.repository import Repository
 from ..schemas import Context, Goal, Scenario
 from .contracts import (
-    MODEL_VERSION, SCENARIO_NAMES, CohortComparison, Guardrail, JobRequest, Outcome, Plan, PlanResult, PreviewRequest,
+    MODEL_VERSION, OBJECTIVE_LABELS, SCENARIO_NAMES, CohortComparison, Guardrail, JobRequest, Outcome, Plan, PlanResult, PreviewRequest,
     QueuePoint, Rejected, Reverse, RunMetadata, ScenarioResult, SimulationResult,
 )
 from .engine import Future, Run, future, load_snapshot, simulate
@@ -116,6 +116,8 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
             reasons.append(f"Modeled cost exceeds the ₹{budget:,} budget.")
         if constraints.hiring_policy == "none" and plan.temporary_staff:
             reasons.append("The hiring constraint also excludes temporary staff.")
+        if constraints.max_temporary_staff is not None and plan.temporary_staff > constraints.max_temporary_staff:
+            reasons.append("The plan exceeds the temporary staffing cap.")
         if constraints.max_lead_weeks is not None and plan.lead_weeks > constraints.max_lead_weeks:
             reasons.append("Lead time exceeds the implementation deadline.")
         if plan.lead_weeks >= request.target.horizon_weeks:
@@ -159,14 +161,18 @@ def queue_summary(runs: list[Run]) -> list[QueuePoint]:
     ]
 
 
-def meets(run: Run, baseline: Run, target: Goal) -> bool:
-    result = run.outcome
-    value = {
+def target_value(result: Outcome, target: Goal) -> float | None:
+    return {
         "median_first_wait_days": result.final_four_week_median_days,
         "p90_wait_days": result.final_four_week_p90_days,
         "backlog_end": result.pending,
         "overdue_rate": result.overdue_rate,
     }[target.metric]
+
+
+def meets(run: Run, baseline: Run, target: Goal) -> bool:
+    result = run.outcome
+    value = target_value(result, target)
     return (value is not None and value <= target.value and result.completion_rate >= MIN_COMPLETION
             and result.completion_rate + 2 >= baseline.outcome.completion_rate
             and result.pending <= baseline.outcome.pending)
@@ -180,7 +186,7 @@ def equity(runs: list[Run], baselines: list[Run], departments: dict[str, str]) -
         if not measured:
             output.append(CohortComparison(
                 department=department, label=label, status="not_assessed", largest_p90_increase_days=None,
-                largest_completion_drop_pp=None, largest_overdue_increase_pp=None,
+                largest_completion_drop_pp=None, largest_overdue_increase_pp=None, paired_runs=0,
             ))
             continue
         wait = max(0, *(float(plan.p90) - float(base.p90) for plan, base in measured))
@@ -192,6 +198,9 @@ def equity(runs: list[Run], baselines: list[Run], departments: dict[str, str]) -
             status="fail" if failed else "pass" if len(measured) == len(pairs) else "not_assessed",
             largest_p90_increase_days=round(wait, 1), largest_completion_drop_pp=round(completion, 1),
             largest_overdue_increase_pp=round(overdue, 1),
+            paired_runs=len(measured),
+            baseline_p90_days=round(mean(float(base.p90) for _, base in measured), 1),
+            plan_p90_days=round(mean(float(plan.p90) for plan, _ in measured), 1),
         ))
     return output
 
@@ -217,10 +226,12 @@ def summarize(plan: Plan, runs: list[Run], baseline: list[Run], futures: list[Fu
         main = next((result for result in scenarios if result.name == "normal"), scenarios[0])
         effective = main.target_fraction >= MIN_ATTAINMENT
         tested = "normal" in groups and len(groups) > 1
-        stress_performance = min(result.target_fraction for result in scenarios)
+        weakest = min(scenarios, key=lambda result: result.target_fraction)
+        stress_performance = weakest.target_fraction
         equity_status = "fail" if any(item.status == "fail" for item in cohorts) else (
             "pass" if all(item.status == "pass" for item in cohorts) else "not_assessed"
         )
+        affected = ", ".join(item.label for item in cohorts if item.status == "fail")
         gates = [
             Guardrail(name="Effectiveness", status="pass" if effective else "fail",
                       threshold="Goal met in ≥60% of reference runs, with ≥65% completion and no added backlog.",
@@ -229,10 +240,11 @@ def summarize(plan: Plan, runs: list[Run], baseline: list[Run], futures: list[Fu
                       explanation="The combination passed the catalogue's static constraints. All options use zero overtime."),
             Guardrail(name="Equity", status=equity_status,
                       threshold="P90 rise ≤3 days, completion drop and overdue-share rise ≤8 points per source department.",
-                      explanation="Paired full-horizon comparisons require ≥10 completed waits on both sides of every pair."),
+                      explanation=f"At least one access threshold failed for {affected}." if affected else
+                      "Paired full-horizon comparisons require ≥10 completed waits on both sides of every pair."),
             Guardrail(name="Resilience", status=("pass" if stress_performance >= MIN_ATTAINMENT else "fail") if tested else "not_assessed",
                       threshold="Normal plus ≥1 stress scenario, with ≥60% guarded target attainment in each.",
-                      explanation=f"The lowest guarded attainment was {stress_performance:.0%}."
+                      explanation=f"{weakest.label} had the lowest guarded attainment at {stress_performance:.0%}."
                       if tested else "Include normal conditions and at least one stress scenario."),
             Guardrail(name="Evidence", status="not_assessed", threshold="Validation with authorized university records.",
                       explanation="This is a synthetic operational exercise. Real-world validation is pending."),
@@ -242,7 +254,26 @@ def summarize(plan: Plan, runs: list[Run], baseline: list[Run], futures: list[Fu
         worst_overdue_rate=round(max(run.outcome.overdue_rate for run in runs), 1),
         final_median_band=[quantile(typical, .1), quantile(typical, .9)], guardrails=gates, cohorts=cohorts,
         eligible=bool(gates) and all(gate.status == "pass" for gate in gates if gate.name != "Evidence"),
+        added_weekly_slots=round(max(0, mean(run.outcome.available_slots - base.outcome.available_slots
+                                            for run, base in zip(runs, baseline, strict=True))) / target.horizon_weeks, 1),
     )
+
+
+def ranking_key(option: PlanResult, request: PreviewRequest):
+    preview_qualifies = (not isinstance(request, JobRequest) and option.target_fraction >= MIN_ATTAINMENT
+                         and all(gate.status == "pass" for gate in option.guardrails
+                                 if gate.name in {"Effectiveness", "Feasibility", "Equity"}))
+    qualifies = option.eligible or preview_qualifies
+    robust = (-option.target_fraction, option.worst_overdue_rate, option.plan.modeled_cost_inr)
+    first = ()
+    if request.objective == "minimum_cost" and qualifies:
+        first = (option.plan.modeled_cost_inr,)
+    elif request.objective == "least_added_capacity" and qualifies:
+        first = (option.added_weekly_slots if option.added_weekly_slots is not None else math.inf,)
+    elif request.objective == "best_outcome":
+        value = target_value(option.outcome, request.target)
+        first = (value if value is not None else math.inf,)
+    return (not qualifies, *first, *robust, option.plan.id)
 
 
 def compare(repository: Repository, work: Work, *, progress=lambda count: None, cancelled=lambda: False,
@@ -283,10 +314,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
             partial = True
             break
         candidates.append(candidate)
-    candidates.sort(key=lambda option: (
-        not option.eligible, -option.target_fraction, option.worst_overdue_rate,
-        option.plan.modeled_cost_inr, option.plan.id,
-    ))
+    candidates.sort(key=lambda option: ranking_key(option, request))
     validation = "The preview evaluates one paired future. Parallel Futures adds uncertainty and stress scenarios."
     outcomes = {}
     validated_futures = 0
@@ -319,10 +347,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
                 validation = "The time budget ended during independent validation."
         for result in candidates:
             result.eligible = result.eligible and result.plan.id in validated and not partial
-        candidates.sort(key=lambda option: (
-            not option.eligible, -option.target_fraction, option.worst_overdue_rate,
-            option.plan.modeled_cost_inr, option.plan.id,
-        ))
+        candidates.sort(key=lambda option: ranking_key(option, request))
 
     assumptions = [
         "Routine first appointments share one university pool. Department filters change the goal and reporting cohort within the shared queue.",
@@ -332,7 +357,8 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
         "Pending overdue share uses all in-scope initial and incoming referrals as its denominator. Future withdrawals are held at zero.",
         "The exam stress adds 35% demand for up to two weeks inside the horizon. Demand and staff shocks otherwise persist through the selected horizon.",
         "Costs and lead times are synthetic. Temporary capacity may start in week two or week three depending on the plan. Slot recovery starts in week two.",
-        "Rank by passing the operational gates, then guarded target attainment, worst pending overdue share, and modeled cost.",
+        f"The ranking uses the {OBJECTIVE_LABELS[request.objective].lower()} objective. Qualifying options come first. "
+        "Ties consider guarded target attainment, worst pending overdue share, modeled cost and stable plan ID.",
     ]
     if request.constraints.budget_inr is None:
         assumptions.append("Unspecified budget uses the illustrative ₹200,000 cap.")
@@ -349,6 +375,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
              "cohorts": [cohort.model_dump(mode="json") for cohort in result.cohorts],
              "independent_check": outcomes.get(result.plan.id), "input_hash": work.input_hash, "seed": request.seed,
              "goal": target.model_dump(mode="json"), "constraints": request.constraints.model_dump(mode="json"),
+             "ranking_objective": request.objective, "added_weekly_slots": result.added_weekly_slots,
              "model_version": MODEL_VERSION, "guarded_target_fraction": result.target_fraction},
             "mixed operational metrics", ["referrals", "referral_events", "slots", "appointments"],
             len(inputs), "Paired routine queue outcomes over the selected planning horizon.",
@@ -374,14 +401,19 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
         )
         reverse = Reverse(**value, evidence_ids=[receipt.id])
 
+    measurable = [(value, option) for option in candidates
+                  if (value := target_value(option.outcome, target)) is not None]
+    closest = min(measurable, key=lambda pair: (max(0, pair[0] - target.value), -pair[1].target_fraction,
+                                               pair[0], pair[1].plan.modeled_cost_inr, pair[1].plan.id), default=None)
     return SimulationResult(
         id=f"sim-{uuid4().hex}", target=target, baseline=baseresult, candidates=candidates,
         rejected=work.rejected, qualifying_plan_id=next((result.plan.id for result in candidates if result.eligible), None),
         assumptions=assumptions, validation=validation, reverse=reverse, evidence=analysis.evidence,
         projected_start=snapshot.start, projected_end=snapshot.start + timedelta(days=target.horizon_weeks * 7 - 1),
+        objective=request.objective, closest_plan_id=closest[1].plan.id if closest else None,
         planning_context=Context(
             scope=request.scope, target=request.target, constraints=request.constraints,
-            scenario=request.scenario, baseline_version=request.baseline_version,
+            scenario=request.scenario, baseline_version=request.baseline_version, objective=request.objective,
         ),
         run_meta=RunMetadata(
             dataset_version=repository.dataset.version, input_hash=work.input_hash, seed=request.seed,

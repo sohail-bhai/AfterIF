@@ -1,5 +1,22 @@
 # Validation · 10 December 2026
 
+## Premium workspace and motion overhaul
+
+Verified on Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.
+
+| Check | Result |
+| --- | --- |
+| Backend and build | All 33 backend tests, Ruff, TypeScript and the production Vite build passed. The backend suite emitted the existing Starlette TestClient deprecation warning. |
+| Browser regression | All 10 Edge checks passed. Coverage includes keyboard composition, draft and investigation continuity, evidence focus, the paired model and guardrails, pause and resume, replay, skip, reduced motion, CrashTest, the handoff after inspecting an alternative, stale results, local approval and reset. |
+| Responsive walkthrough | Captured the workspace, investigation, proof, setup, all seven lab stages, CrashTest and approval at 1920 × 1080, 1440 × 900, 1366 × 768, 1024 × 768 and 390 × 844. The expanded lab fit all seven stages at the checked desktop sizes. Mobile stacks the worlds and pins the expanded playback controls. The campus map uses the total source count and pathway labels on narrow screens. The full roster is available under Data. |
+| Contrast spot checks | Muted text on the workspace canvas measured 5.79:1, lab status on the dark panel measured 10.07:1, and the light-surface focus outline measured 4.87:1 against white. |
+| Motion review | Standard playback reached Decide 12.8 seconds after Initialize began. The 19.5-second recording passed a full decode. Inspected frame sequences of branching and the decision handoff. Edge produced the native shared-layout snapshots. Reduced motion uses direct navigation and manually selectable still stages. |
+| Local build | Port 8000 served the production assets and reported the `alderbridge-74-v1` synthetic dataset in offline demo mode. Optional provider coverage used mocks. |
+
+The prepared 20-day, eight-week case with a ₹2,00,000 cap and no permanent hiring retained 158 plan–future runs. Four temporary staff plus slot recovery qualified at a modeled ₹1,92,250. The modeled final-period median was 18.5 days vs 37.4 with no action. The separate 21-day historical median uses synthetic completed visits from the reporting period.
+
+CrashTest reproduced 54.2% of completed visits over 21 days with expedited intake and 45.9% with slot recovery. The display uses each plan's own completed-visit denominator and reports pending referrals separately. The lab's particles visualize aggregate queue density and completion. Local captures are in `.afterif/ui-overhaul/`.
+
 ## Final competition refinement
 
 Verified on Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.

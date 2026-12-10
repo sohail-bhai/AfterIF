@@ -25,6 +25,13 @@ All requests use eight weeks, the 6 December 2026 snapshot, a ₹2,00,000 cap an
 
 Each deep total includes independent validation runs. Durations depend on the host and job settings. Figures describe paired synthetic futures. Follow-up observations are pending.
 
+## Wellbeing reports and local development proxy
+
+Verified on the foundation build with five Edge checks and 14 backend tests. Ruff, TypeScript and the production build passed. The backend suite emitted the existing Starlette TestClient deprecation warning.
+
+- A browser sent an offline analyst question through a Vite dev proxy to the test backend. The forwarded Host and Origin matched the browser request, and the analyst returned a successful investigation.
+- The report switched to the four-week Arts Advising scope, opened its first-wait receipt and invoked printing. At 390 pixels the report fit the viewport. Print media retained the scope, charts and dataset details and hid the application navigation and report controls.
+
 ## Reproduce
 
 ~~~powershell

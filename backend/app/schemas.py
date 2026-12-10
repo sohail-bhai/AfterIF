@@ -123,6 +123,7 @@ class Chart(Contract):
     period: Period
     data_kind: Literal["synthetic_observed", "projection", "simulation"] = "synthetic_observed"
     notes: list[str] = Field(default_factory=list)
+    orientation: Literal["horizontal", "vertical"] | None = None
 
 
 class ToolStep(Contract):
@@ -169,6 +170,8 @@ class ChatRequest(Contract):
     message: str = Field(min_length=1, max_length=600)
     mode: Literal["quick", "deep"] = "quick"
     context_patch: ContextPatch | None = None
+    simulation_result_id: Key | None = None
+    trace_id: Key | None = None
 
 
 class ChatAnswer(Contract):
@@ -180,13 +183,16 @@ class ChatAnswer(Contract):
     intent: Operation
     context: Context
     summary: str
+    summary_evidence_ids: list[Key] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     charts: list[Chart] = Field(default_factory=list)
     evidence: list[Evidence] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
     suggested_followups: list[str] = Field(default_factory=list)
+    next_steps: list[Finding] = Field(default_factory=list)
     simulation_offer: bool = False
     preview_result_id: Key | None = None
+    referenced_simulation_id: Key | None = None
     tool_trace: list[ToolStep] = Field(default_factory=list)
 
 
@@ -195,8 +201,15 @@ class Exchange(Contract):
     answer: ChatAnswer
 
 
+class SavedQuery(Contract):
+    tool: Key
+    arguments: dict[str, JsonValue]
+
+
 class Conversation(Contract):
     id: Key
     context: Context
     intent: Operation = "investigate"
     exchanges: list[Exchange] = Field(default_factory=list)
+    queries: list[SavedQuery] = Field(default_factory=list)
+    simulation_result_id: Key | None = None

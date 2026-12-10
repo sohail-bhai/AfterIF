@@ -49,6 +49,7 @@ export type Chart = {
   period: Period
   data_kind: DataKind
   notes: string[]
+  orientation?: 'horizontal' | 'vertical' | null
 }
 
 export type Overview = {
@@ -78,6 +79,7 @@ export type Context = {
   scenario: Scenario
 }
 export type Finding = { text: string; type: 'observed' | 'projected' | 'hypothesis'; evidence_ids: string[] }
+export type ToolStep = { tool: string; status: 'complete'; elapsed_ms: number }
 export type Answer = {
   conversation_id: string
   message_id: string
@@ -86,14 +88,17 @@ export type Answer = {
   intent: string
   context: Context
   summary: string
+  summary_evidence_ids?: string[]
   findings: Finding[]
   charts: Chart[]
   evidence: Evidence[]
   limitations: string[]
   suggested_followups: string[]
+  next_steps?: Finding[]
   simulation_offer: boolean
   preview_result_id: string | null
-  tool_trace: { tool: string; status: 'complete'; elapsed_ms: number }[]
+  referenced_simulation_id?: string | null
+  tool_trace: ToolStep[]
 }
 export type Exchange = { question: string; answer: Answer }
 export type Conversation = { id: string; context: Context; exchanges: Exchange[] }
@@ -188,6 +193,7 @@ export type Simulation = {
   }
   projected_start: string
   projected_end: string
+  planning_context?: Context | null
 }
 export type Job = {
   id: string

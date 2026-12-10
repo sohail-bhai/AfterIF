@@ -13,6 +13,8 @@ class Report:
     findings: list[Finding] = field(default_factory=list)
     charts: list[Chart] = field(default_factory=list)
     limitations: list[str] = field(default_factory=list)
+    next_steps: list[Finding] = field(default_factory=list)
+    followups: list[str] = field(default_factory=list)
 
 
 def format_wait(value) -> str:

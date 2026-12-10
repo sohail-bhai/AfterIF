@@ -1,6 +1,6 @@
 import re
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timezone
+from datetime import date
 from threading import Lock
 from urllib.parse import urlparse
 from uuid import uuid4
@@ -12,16 +12,15 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from .analyst import analyze
-from .analytics import Analytics, MIN_SAMPLE, finding, numeric, week_scope
+from .analytics import Analytics, MIN_SAMPLE, week_scope
 from .config import APP_VERSION, ROOT, Settings, load_settings
 from .data.repository import Repository
-from .planner import Clarification, classify
+from .investigation import Progress, answer_question
 from .schemas import (
     ChatAnswer, ChatRequest, Context, Conversation, Evidence, Exchange, Key, Overview, Period, ToolStep,
 )
-from .simulation.compare import ACTIONS, TimeBudgetReached, compare, prepare, store_result
-from .simulation.contracts import PreviewRequest
+from .simulation.compare import ACTIONS
+from .simulation.contracts import SimulationResult
 from .simulation.jobs import LocalJobs
 from .simulation.routes import router as simulation_routes
 
@@ -38,7 +37,8 @@ SUGGESTIONS = [
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or load_settings()
-    conversation_lock = Lock()
+    conversation_locks = tuple(Lock() for _ in range(32))
+    progress = Progress()
 
     @asynccontextmanager
     async def startup(app: FastAPI):
@@ -142,11 +142,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "This conversation is unavailable in the current workspace.")
         return stored
 
+    @app.get("/api/chat/progress/{id}", response_model=list[ToolStep])
+    def chat_progress(request: Request, id: Key):
+        return progress.read(request.state.owner, id)
+
     @app.post("/api/chat", response_model=ChatAnswer)
     def chat(request: Request, payload: ChatRequest):
         repo = repository(request)
         owner = request.state.owner
-        with conversation_lock:
+        with conversation_locks[hash(payload.conversation_id or owner) % len(conversation_locks)]:
             if payload.conversation_id:
                 stored = repo.get("conversation", payload.conversation_id, owner)
                 if stored is None:
@@ -156,81 +160,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 ctx = Context(scope=week_scope(repo.dataset.as_of), baseline_version=repo.dataset.version)
                 log = Conversation(id=f"co-{uuid4().hex}", context=ctx)
 
-            def answer(**kwargs) -> ChatAnswer:
-                defaults = {"provider_mode": "demo", "status": "needs_clarification", "intent": log.intent,
-                            "context": log.context, "suggested_followups": SUGGESTIONS}
-                defaults.update(kwargs)
-                return ChatAnswer(conversation_id=log.id, message_id=f"msg-{uuid4().hex}", **defaults)
-
-            try:
-                start_time = datetime.now(timezone.utc)
-                plan = classify(payload, log.context, log.intent, repo, settings)
-            except Clarification as error:
-                result = answer(summary=str(error))
-            except ValueError:
-                result = answer(summary="Check the date range, department, target or constraints. Targets support up to 12 weeks.")
-            else:
-                planner_ms = round((datetime.now(timezone.utc) - start_time).total_seconds() * 1000)
-                steps = [ToolStep(tool="interpret_question", elapsed_ms=planner_ms)]
-                if plan.operation == "unsupported":
-                    result = answer(summary="Ask about routine first-appointment access, referrals, backlog, capacity or an operational plan.",
-                                    provider_mode=plan.provider_mode, intent=plan.operation, tool_trace=steps)
-                else:
-                    start_time = datetime.now(timezone.utc)
-                    analysis = Analytics(repo, plan.context.scope)
-                    report = analyze(plan.operation, analysis, plan.context, payload.message)
-                    steps.append(ToolStep(tool=plan.operation, elapsed_ms=round(
-                        (datetime.now(timezone.utc) - start_time).total_seconds() * 1000)))
-                    comparison = None
-                    if plan.operation == "decision" and plan.context.target:
-                        started = datetime.now(timezone.utc)
-                        preview_request = PreviewRequest(
-                            target=plan.context.target, scope=plan.context.scope, constraints=plan.context.constraints,
-                            scenario=plan.context.scenario, baseline_version=plan.context.baseline_version,
-                        )
-                        try:
-                            comparison = compare(repo, prepare(repo, preview_request), timeout=5)
-                        except (ValueError, TimeBudgetReached):
-                            report.limitations.append(
-                                "A preview needs at least four weeks of history and a selected reporting cohort."
-                            )
-                        else:
-                            store_result(repo, owner, comparison)
-                            steps.append(ToolStep(tool="preview_interventions", elapsed_ms=round(
-                                (datetime.now(timezone.utc) - started).total_seconds() * 1000)))
-                            report.summary = (
-                                "At least one tested action reached the goal and service safeguards in this preview. "
-                                "Use Parallel Futures to test resilience before deciding."
-                                if any(item.target_fraction for item in comparison.candidates) else
-                                "The tested actions did not reach the goal and service safeguards in this preview. "
-                                "Open the comparison to review their projected outcomes."
-                            )
-                            top = next(iter(comparison.candidates), None)
-                            if top:
-                                top_proof = next(item for item in comparison.evidence if item.id in top.evidence_ids)
-                                report.findings.insert(0, finding(
-                                    top_proof, f"{top.plan.label} ranked highest in the preview with "
-                                    f"{numeric(top.outcome.pending)} projected pending referrals at horizon end.",
-                                    projection=True,
-                                ))
-                            if comparison.reverse:
-                                guide = comparison.reverse
-                                reverse_proof = next(item for item in comparison.evidence if item.id in guide.evidence_ids)
-                                report.findings.insert(0, finding(
-                                    reverse_proof, f"Under constant flows, about {guide.required_weekly} first visits per week "
-                                    f"would be required, or {guide.additional_weekly} more than the recent rate.",
-                                    projection=True,
-                                ))
-                    result = answer(
-                        provider_mode=plan.provider_mode, status="ok" if report.findings else "insufficient_data",
-                        intent=plan.operation, context=plan.context, summary=report.summary,
-                        findings=report.findings, charts=report.charts,
-                        evidence=[*analysis.evidence, *(comparison.evidence if comparison else [])],
-                        limitations=report.limitations, simulation_offer=plan.operation == "decision",
-                        preview_result_id=comparison.id if comparison else None,
-                        tool_trace=steps,
-                    )
-                    log.context, log.intent = plan.context, plan.operation
+            simulation_id = payload.simulation_result_id or log.simulation_result_id
+            simulation = repo.get("simulation", simulation_id, owner) if simulation_id else None
+            if payload.simulation_result_id and simulation is None:
+                raise HTTPException(404, "This comparison is unavailable in the current workspace.")
+            selected = SimulationResult.model_validate(simulation) if simulation else None
+            if simulation:
+                log.simulation_result_id = simulation_id
+            if payload.simulation_result_id and selected and selected.planning_context:
+                log.context = selected.planning_context
+            result = answer_question(
+                repo, settings, log, payload, owner, progress, f"msg-{uuid4().hex}", SUGGESTIONS, selected,
+            )
             log.exchanges = [*log.exchanges[-23:], Exchange(question=payload.message, answer=result)]
             repo.save_batch("evidence", owner, ((item.id, item) for item in result.evidence))
             repo.save("conversation", log.id, owner, log)

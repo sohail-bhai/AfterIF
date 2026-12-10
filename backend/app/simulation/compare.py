@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from ..analytics import Analytics, MIN_SAMPLE, quantile, validate_scope
 from ..data.repository import Repository
-from ..schemas import Goal, Scenario
+from ..schemas import Context, Goal, Scenario
 from .contracts import (
     MODEL_VERSION, SCENARIO_NAMES, CohortComparison, Guardrail, JobRequest, Outcome, Plan, PlanResult, PreviewRequest,
     Rejected, Reverse, RunMetadata, ScenarioResult, SimulationResult,
@@ -343,6 +343,10 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
         rejected=work.rejected, qualifying_plan_id=next((result.plan.id for result in candidates if result.eligible), None),
         assumptions=assumptions, validation=validation, reverse=reverse, evidence=analysis.evidence,
         projected_start=snapshot.start, projected_end=snapshot.start + timedelta(days=target.horizon_weeks * 7 - 1),
+        planning_context=Context(
+            scope=request.scope, target=request.target, constraints=request.constraints,
+            scenario=request.scenario, baseline_version=request.baseline_version,
+        ),
         run_meta=RunMetadata(
             dataset_version=repository.dataset.version, input_hash=work.input_hash, seed=request.seed,
             futures=len(inputs) + validated_futures, actual_runs=runs, planned_runs=work.planned_runs,

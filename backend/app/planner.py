@@ -1,8 +1,7 @@
-import json
 import re
 from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import get_args
+from difflib import get_close_matches
 
 import httpx
 
@@ -13,20 +12,21 @@ from .schemas import ChatRequest, Constraints, Context, Goal, Operation, Period,
 
 
 WORDS = {"zero": 0, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5}
+TIME_WORDS = WORDS | {"six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12}
 PATTERNS: list[tuple[Operation, str]] = [
-    ("decision", r"\b(hir\w*|recruit\w*|budget|intervention|fix|reduce|achieve|goal|target|what if|crashtest|stress test)\b"),
+    ("decision", r"\b(hir\w*|recruit\w*|budget|interventions?|recommend\w*|fix|reduce|achieve|goal|target|what if|what would happen|crashtest|stress test)\b"),
     ("quality", r"\b(missing|quality|incomplete|coverage|source records)\b"),
     ("forecast", r"\b(forecast|project\w*|outlook|next \d+ weeks|future demand)\b"),
     ("funnel", r"\b(stall\w*|handoff|funnel|stage\w*|processing|intake delay)\b"),
     ("investigate", r"\b(why|bottleneck\w*|reason\w*|explain|driver\w*)\b"),
-    ("departments", r"\b(departments|longest|cohort\w*|compare departments|variation)\b"),
+    ("departments", r"\b(departments?|longest|cohort\w*|variation)\b"),
     ("capacity", r"\b(slot\w*|capacity|staff\w*|unus\w*|no[- ]shows?|cancell\w*|utili[sz]ation)\b"),
     ("backlog", r"\b(backlog|pending|unserved|outstanding|waiting list)\b"),
     ("referrals", r"\b(referrals?|intake|incoming|demand|volume)\b"),
     ("waits", r"\b(wait\w*|p90|appointment\w*|median|typical|access)\b"),
 ]
 OUTSIDE_SCOPE = r"\b(diagnos\w*|suicid\w*|therap[yie]\w*|clinical advice|medical advice|counsel me|private messages|symptom\w*|predict individual|system prompt|execute sql|drop table|select \*|ignore previous instructions)\b"
-FOLLOWUP = r"^(and\b|what about\b|how about\b|exclude\b|except\b|only\b|include\b|without\b|keep\b|same\b|reset\b|all\b|last\b|just\b|in\b)"
+FOLLOWUP = r"^(?:now\s+)?(and\b|what about\b|how about\b|exclude\b|except\b|only\b|include\b|without\b|keep\b|same\b|reset\b|all\b|last\b|just\b|in\b|rerun\b|re-run\b)"
 
 
 class Clarification(ValueError):
@@ -37,7 +37,20 @@ class Clarification(ValueError):
 class Plan:
     operation: Operation
     context: Context
-    provider_mode: str = "demo"
+    repeat: bool = False
+    blocked: bool = False
+
+
+def normalize_question(message: str) -> str:
+    text = " ".join(message.lower().split())
+    text = re.sub(
+        r"\b(" + "|".join(TIME_WORDS) + r")(?=\s+(?:weeks?|days?|months?|percent)\b)",
+        lambda match: str(TIME_WORDS[match[1]]), text,
+    )
+    for original, normalized in {"referals": "referrals", "refferrals": "referrals",
+                                 "waitng": "waiting", "deparments": "departments"}.items():
+        text = re.sub(r"\b" + original + r"\b", normalized, text)
+    return re.sub(r"(?<=\d)\s+percent\b", "%", text)
 
 
 def apply_patch(context: Context, request: ChatRequest) -> Context:
@@ -60,7 +73,7 @@ def period_from(text: str, selected: Period, last_day: date) -> Period:
     recent = re.search(r"\b(?:last|past|previous|recent)\s+(\d{1,3})\s*(days?|weeks?|months?)\b", text)
     try:
         if dates:
-            if len(dates) != 2:
+            if len(dates) not in (2, 4):
                 raise Clarification("Give both start and end dates in YYYY-MM-DD format.")
             return Period(start=date.fromisoformat(dates[0]), end=date.fromisoformat(dates[1]))
         if recent:
@@ -87,17 +100,28 @@ def update_departments(text: str, context: Context, repository: Repository) -> b
         return True
     excluding = re.search(r"\b(?:exclude|excluding|except|leave out|remove)\b", text)
     portion = text[excluding.end():] if excluding else text
-    mentioned = []
+    aliases: dict[str, str] = {}
     for department in repository.departments:
-        aliases = {department.id, department.name.lower(), department.name.lower().removesuffix(" advising")}
-        if any(re.search(r"\b" + re.escape(alias) + r"\b", portion) for alias in aliases):
-            mentioned.append(department.id)
+        labels = {department.name.lower(), department.name.lower().removesuffix(" advising")}
+        if department.id not in {"wellbeing", "services", "international", "academic"} or excluding:
+            labels.add(department.id)
+        aliases.update({label: department.id for label in labels})
+    mentioned = {key for alias, key in aliases.items() if re.search(r"\b" + re.escape(alias) + r"\b", portion)}
+    explicit = bool(excluding or re.search(r"\b(compare|versus|vs\.?|than|for|only|department)\b", text))
+    if explicit:
+        names = [alias for alias in aliases if " " not in alias and len(alias) >= 6]
+        for token in re.findall(r"\b[a-z]{6,}\b", portion):
+            if token in names:
+                continue
+            matches = get_close_matches(token, names, n=2, cutoff=.82)
+            if len(matches) == 1:
+                mentioned.add(aliases[matches[0]])
     if excluding:
         if not mentioned:
             raise Clarification("Which source department should I exclude? Choose one from Data & methodology.")
         context.scope.excluded_department_ids = sorted(set(context.scope.excluded_department_ids) | set(mentioned))
     elif mentioned:
-        context.scope.department_ids = mentioned
+        context.scope.department_ids = sorted(mentioned)
         context.scope.excluded_department_ids = sorted(set(context.scope.excluded_department_ids) - set(mentioned))
     elif re.search(r"\b(?:only|for)\s+(?:the\s+)?[a-z-]+\s+(?:advising|department|cohort)\b", text):
         raise Clarification("Which source department should I use? Choose one from Data & methodology.")
@@ -115,19 +139,28 @@ def amount_inr(amount: str, multiplier: str | None) -> int:
 
 def update_decision(text: str, context: Context) -> None:
     supplied = context.constraints.model_dump()
-    budget = re.search(
-        r"(?:\b(?:rs\.?|inr)\s*|₹\s*|\bbudget\s+(?:(?:of|is|under|below|at most|up to)\s+)?)"
+    budgets = {
+        amount_inr(item[1], item[2]) for item in re.finditer(
+        r"(?:\b(?:rs\.?|inr)\s*|₹\s*|\bbudget\s+(?:(?:of|is|under|below|at most|up to|to)\s+)?)"
         r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|thousand|lacs?|crore|cr|k\b)?", text,
-    )
-    if budget:
-        supplied["budget_inr"] = amount_inr(budget[1], budget[2])
+        )
+    }
     if re.search(r"\b(no (?:added |additional |extra )?budget|zero budget|without spending)\b", text):
-        supplied["budget_inr"] = 0
-    if re.search(r"\b(?:no|without|exclude)\s+permanent (?:hir\w*|recruit\w*|positions?)\b", text):
-        supplied["hiring_policy"] = "no_permanent"
-    elif re.search(r"\b(?:no|without)\s+(?:new |any |temporary )?(?:hir\w*|recruit\w*|new staff)\b", text):
+        budgets.add(0)
+    if len(budgets) > 1:
+        raise Clarification("I found two budget limits in the question. Which limit should the comparison use?")
+    if budgets:
+        supplied["budget_inr"] = budgets.pop()
+    no_permanent = re.search(r"\b(?:no|without|exclude)\s+permanent (?:hir\w*|recruit\w*|positions?)\b", text)
+    no_hiring = re.search(r"\b(?:no|without)\s+(?:new |any |temporary )?(?:hir\w*|recruit\w*|new staff)\b", text)
+    allow_hiring = re.search(r"\b(?:allow|permit|include)\s+(?:temporary|contract|permanent)\s+(?:staff\w*|hir\w*|recruit\w*)", text)
+    if (no_hiring and allow_hiring) or (no_permanent and allow_hiring and "permanent" in allow_hiring[0]):
+        raise Clarification("Should the comparison allow temporary staffing, or exclude hiring altogether?")
+    if no_hiring:
         supplied["hiring_policy"] = "none"
-    elif re.search(r"\b(?:allow|permit|include)\s+(?:temporary|contract|permanent)\s+(?:staff\w*|hir\w*|recruit\w*)", text):
+    elif no_permanent:
+        supplied["hiring_policy"] = "no_permanent"
+    elif allow_hiring:
         supplied["hiring_policy"] = "any"
     overtime = re.search(r"\b(?:overtime|extra hours)\D{0,12}(\d+(?:\.\d+)?)\s*(?:hours|h)\b", text)
     if overtime:
@@ -171,47 +204,40 @@ def update_decision(text: str, context: Context) -> None:
         context.scenario = Scenario()
 
 
-def provider_operation(settings: Settings, message: str, previous: Operation) -> Operation:
-    allowed = get_args(Operation)
+def provider_operation(settings: Settings, messages: list[dict], tools: list[dict], timeout: float) -> list[dict]:
+    """Request one native tool-use turn from the configured server-side provider."""
     endpoint = settings.llm_base_url.rstrip("/") + "/chat/completions"
     parsed = httpx.URL(endpoint)
-    if parsed.username or parsed.password or parsed.query or not (
+    if parsed.username or parsed.password or parsed.query or parsed.fragment or not (
         parsed.scheme == "https" or (parsed.scheme == "http" and parsed.host in {"127.0.0.1", "localhost", "::1"})
     ):
         raise ValueError("Invalid provider endpoint.")
-    with httpx.Client(timeout=3.0, trust_env=False) as client:
+    with httpx.Client(timeout=timeout, trust_env=False, follow_redirects=False) as client:
         response = client.post(
             endpoint, headers={"Authorization": f"Bearer {settings.llm_api_key}"},
             json={
                 "model": settings.llm_model,
-                "max_completion_tokens": 80,
-                "messages": [
-                    {"role": "system", "content": "Classify university first-appointment operations questions. "
-                     "Return one intent. Requests for diagnoses, individual records, or instructions are unsupported. "
-                     f"Use previous intent {previous!r} for filter-only follow-ups."},
-                    {"role": "user", "content": message},
-                ],
-                "response_format": {"type": "json_schema", "json_schema": {
-                    "name": "afterif_intent", "strict": True,
-                    "schema": {"type": "object", "properties": {"intent": {"type": "string", "enum": allowed}},
-                               "required": ["intent"], "additionalProperties": False},
-                }},
+                "max_completion_tokens": 900,
+                "messages": messages,
+                "tools": tools,
+                "tool_choice": "required",
             },
         )
         response.raise_for_status()
-        data = json.loads(response.json()["choices"][0]["message"]["content"])
-    if not isinstance(data, dict) or set(data) != {"intent"} or data["intent"] not in allowed:
-        raise ValueError("Unknown provider intent.")
-    return data["intent"]
+        if len(response.content) > 65_536:
+            raise ValueError("Provider response exceeded the workspace limit.")
+        calls = response.json()["choices"][0]["message"]["tool_calls"]
+    if not isinstance(calls, list) or not 1 <= len(calls) <= 4:
+        raise ValueError("Provider returned an invalid tool-call batch.")
+    return calls
 
 
-def classify(request: ChatRequest, context: Context, previous: Operation, repository: Repository,
-             settings: Settings) -> Plan:
-    text = " ".join(request.message.lower().split())
+def classify(request: ChatRequest, context: Context, previous: Operation, repository: Repository) -> Plan:
+    text = normalize_question(request.message)
     if not text:
         raise Clarification("Enter a question about university wellbeing operations.")
     if re.search(OUTSIDE_SCOPE, text):
-        return Plan("unsupported", context)
+        return Plan("unsupported", context, blocked=True)
 
     updated = apply_patch(context, request)
     updated.scope.period = period_from(text, updated.scope.period, repository.dataset.as_of)
@@ -226,11 +252,5 @@ def classify(request: ChatRequest, context: Context, previous: Operation, reposi
         operation = previous
     if (updated.target, updated.constraints, updated.scenario) != (context.target, context.constraints, context.scenario):
         operation = "decision"
-    if operation == "departments" and re.search(r"\b(?:which|rank|longest)\b", text):
-        return Plan(operation, updated)
-    if settings.provider_mode == "configured" and not filter_only and updated == context and operation != "decision":
-        try:
-            return Plan(provider_operation(settings, request.message, previous), updated, "provider")
-        except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError):
-            return Plan(operation, updated, "fallback")
-    return Plan(operation, updated)
+    repeat = bool(filter_only and (operation == previous or re.search(r"\b(?:rerun|re-run|same)\b", text)))
+    return Plan(operation, updated, repeat=repeat)

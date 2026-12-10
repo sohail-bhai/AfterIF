@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import Field, model_validator
 
-from ..schemas import Constraints, Contract, Evidence, Goal, Key, Scenario, Scope
+from ..schemas import Constraints, Context, Contract, Evidence, Goal, Key, Scenario, Scope
 
 
 MODEL_VERSION = "routine-queue-v1"
@@ -150,6 +150,7 @@ class SimulationResult(Contract):
     run_meta: RunMetadata
     projected_start: date
     projected_end: date
+    planning_context: Context | None = None
 
 
 class JobStatus(Contract):

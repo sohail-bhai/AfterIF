@@ -14,9 +14,10 @@ type Props = { chart: Chart; openEvidence: (ids: string[]) => void }
 export function ChartCard({ chart, openEvidence }: Props) {
   const [table, setTable] = useState(false)
   const gradient = useId().replace(/[^a-zA-Z0-9]/g, '')
-  const plotSeries = chart.series.filter((series) => series.key !== 'visits')
+  const plotSeries = chart.series.filter((series) => !['visits', 'n', 'overdue'].includes(series.key))
   const hasData = chart.rows.some((row) => plotSeries.some(({ key }) => typeof row[key] === 'number'))
-  const horizontal = chart.id === 'department-waits' || chart.type === 'funnel' || chart.id === 'capacity'
+  const horizontal = chart.orientation === 'horizontal' || chart.id.endsWith('department-waits') ||
+    chart.type === 'funnel' || chart.id.endsWith('capacity')
   const isLine = chart.type === 'line'
   const useTable = table || chart.type === 'table'
   const height = horizontal ? Math.max(180, chart.rows.length * (chart.id === 'department-waits' ? 29 : 37) + 32) : 230
@@ -30,10 +31,10 @@ export function ChartCard({ chart, openEvidence }: Props) {
           <p className="subtle">{KIND[chart.data_kind]} · {printDate(chart.period.start)}–{printDate(chart.period.end, true)}</p>
         </div>
         <div className="toggles">
-          <button type="button" className="icon-button" aria-label={table ? 'Show chart' : 'Show accessible table'}
+          {chart.type !== 'table' && <button type="button" className="icon-button" aria-label={table ? 'Show chart' : 'Show accessible table'}
             aria-pressed={table} title={table ? 'Show chart' : 'Show table'} onClick={() => setTable(!table)}>
             {table ? <ChartNoAxesCombined size={17} /> : <List size={17} />}
-          </button>
+          </button>}
           <button className="text-button chart-proof" onClick={() => openEvidence(chart.evidence_ids)}>
             <ReceiptText size={16} /> <span>Proof</span>
           </button>

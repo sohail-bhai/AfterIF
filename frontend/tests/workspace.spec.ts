@@ -84,3 +84,26 @@ for (const width of [1024, 390]) {
     await capture(page, 'workspace-' + width)
   })
 }
+
+test('multi-measure investigation opens the evidence canvas and carries a comparison back into chat', async ({ page }) => {
+  await page.goto('/')
+  const composer = page.getByRole('textbox', { name: 'Ask an operations question' })
+  await expect(composer).toBeInViewport()
+  await composer.fill('Compare referrals and backlog from the last four weeks with the previous four weeks.')
+  await composer.press('Enter')
+  const referral = page.getByRole('region', { name: 'New referrals across comparable periods' })
+  await expect(referral).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Pending referrals across comparable periods' })).toBeVisible()
+  await referral.getByRole('button', { name: 'Proof' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Evidence receipts' })
+  await expect(drawer.getByText('The same measure calculated over each equal-length window.')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await composer.fill('Can we reduce the median first wait to 18 days in 8 weeks with a budget under ₹1 lakh?')
+  await composer.press('Enter')
+  await page.getByRole('button', { name: 'Compare interventions' }).last().click()
+  await expect(page.getByLabel('Budget (INR)')).toHaveValue('100000')
+  await page.getByRole('button', { name: 'Ask about this comparison' }).click()
+  await expect(page.getByText(/Effectiveness · (pass|fail)/).last()).toBeVisible()
+  await expect(page.getByLabel('Conversation context').getByText(/Budget/)).toBeVisible()
+})

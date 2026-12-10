@@ -71,9 +71,10 @@ type FuturesProps = {
   chatResultId?: string | null
   onEvidence: (ids: string[]) => void
   onDraft: (result: Simulation, plan: PlanResult) => void
+  onDiscuss: (result: Simulation) => void
 }
 
-export function Futures({ overview, context, chatResultId, onEvidence, onDraft }: FuturesProps) {
+export function Futures({ overview, context, chatResultId, onEvidence, onDraft, onDiscuss }: FuturesProps) {
   const [form, setForm] = useState<Inputs>(() => inputsFrom(context, overview.dataset.seed))
   const [result, setResult] = useState<Simulation | null>(null)
   const [stale, setStale] = useState(false)
@@ -301,7 +302,7 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft }
         </div>}
       </section>
       {result && <Comparison result={result} stale={stale} choice={choice} onSelect={setSelected}
-        onEvidence={onEvidence} onDraft={onDraft} disabled={disabled} />}
+        onEvidence={onEvidence} onDraft={onDraft} onDiscuss={onDiscuss} disabled={disabled} />}
     </div>
   )
 }
@@ -314,9 +315,10 @@ type ComparisonProps = {
   onSelect: (id: string) => void
   onEvidence: (ids: string[]) => void
   onDraft: (result: Simulation, plan: PlanResult) => void
+  onDiscuss: (result: Simulation) => void
 }
 
-function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onDraft }: ComparisonProps) {
+function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onDraft, onDiscuss }: ComparisonProps) {
   const [all, setAll] = useState(false)
   const run = result.run_meta
   const top = result.candidates[0]
@@ -399,6 +401,9 @@ function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onD
         <ul>{result.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
         <code>{run.model_version} · {run.dataset_version} · {run.input_hash}</code>
       </details>
+      <button className="button secondary discuss-button" onClick={() => onDiscuss(result)} disabled={disabled}>
+        Ask about this comparison <ArrowUpRight size={15} />
+      </button>
     </section>
     {choice && <CrashTest result={result} option={choice} onEvidence={onEvidence}
       onDraft={() => onDraft(result, choice)} disabled={disabled || stale} />}

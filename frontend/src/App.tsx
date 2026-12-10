@@ -10,7 +10,7 @@ import { ChartCard } from './components/Charts'
 import { Decisions, DraftDrawer } from './components/Decisions'
 import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures } from './components/Futures'
-import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation } from './types'
+import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
 
 type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'methods'
 const NAV = [
@@ -40,6 +40,9 @@ function App() {
   const [scopeChanged, setScopeChanged] = useState(false)
   const [snapshotPending, setSnapshotPending] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [traceId, setTraceId] = useState<string | null>(null)
+  const [progress, setProgress] = useState<ToolStep[]>([])
+  const [pendingQuestion, setPendingQuestion] = useState('')
   const [chatError, setChatError] = useState('')
   const [pageError, setPageError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -49,9 +52,9 @@ function App() {
   const composer = useRef<HTMLTextAreaElement>(null)
   const latest = exchanges.at(-1)?.answer
   const selected = exchanges.find(({ answer }) => answer.message_id === selectedMessageId)?.answer ?? latest
-  const viewingInvestigation = !!selected?.charts.length && selectedMessageId !== 'baseline'
-  const planningContext = useMemo(() => latest && scopeChanged && overview ?
-    { ...latest.context, scope: overview.scope } : latest?.context, [latest, overview, scopeChanged])
+  const viewingInvestigation = !!selected && selectedMessageId !== 'baseline'
+  const planningContext = useMemo(() => selected && scopeChanged && overview ?
+    { ...selected.context, scope: overview.scope } : selected?.context, [selected, overview, scopeChanged])
 
   useEffect(() => {
     let active = true
@@ -94,6 +97,23 @@ function App() {
     return () => { active = false }
   }, [health, weeks, department, retry])
 
+  useEffect(() => {
+    if (!traceId) return
+    const controller = new AbortController()
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      const completed = await api<ToolStep[]>('/chat/progress/' + traceId, {
+        signal: controller.signal,
+      }).catch(() => null)
+      if (!controller.signal.aborted) {
+        if (completed) setProgress(completed)
+        timer = setTimeout(refresh, 240)
+      }
+    }
+    timer = setTimeout(refresh, 180)
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [traceId])
+
   function showPage(next: Page) {
     setPage(next)
     window.scrollTo({ top: 0 })
@@ -107,15 +127,20 @@ function App() {
     }
   }
 
-  async function ask(question: string) {
-    if (!overview || busy || snapshotPending) return
+  async function ask(question: string, simulationId?: string) {
+    if (!overview || busy || snapshotPending) return false
+    const run = crypto.randomUUID()
     setBusy(true)
+    setProgress([])
+    setTraceId(run)
+    setPendingQuestion(question)
     setChatError('')
-    const scope = !chatId || scopeChanged ? overview.scope : undefined
+    const scope = (!chatId || scopeChanged) && !simulationId ? overview.scope : undefined
     try {
       const answer = await api<Answer>('/chat', {
         method: 'POST', body: JSON.stringify({
           conversation_id: chatId, message: question, context_patch: scope ? { scope } : undefined,
+          simulation_result_id: simulationId, trace_id: run,
         }),
       })
       setChatId(answer.conversation_id)
@@ -123,10 +148,14 @@ function App() {
       setExchanges((old) => [...old.slice(-23), { question, answer }])
       setSelectedMessageId(answer.message_id)
       setScopeChanged(false)
+      return true
     } catch (error) {
       setChatError(error instanceof Error ? error.message : 'The analyst is temporarily unavailable.')
+      return false
     } finally {
       setBusy(false)
+      setPendingQuestion('')
+      setTraceId(null)
     }
   }
 
@@ -140,7 +169,8 @@ function App() {
   }
 
   const analyst = overview && metadata && <AnalystPanel exchanges={exchanges} suggestions={metadata.supported_questions}
-    inputRef={composer} onAsk={ask} onEvidence={openProof} onPlanning={() => showPage('planning')}
+    inputRef={composer} onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
+    onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning') }}
     onReset={resetConversation} loading={busy || snapshotPending} error={chatError} providerMode={health?.provider_mode ?? 'demo'} />
 
   return (
@@ -181,7 +211,7 @@ function App() {
           <div className="page-intro">
             <div>
               <h1>{TITLES[page]}</h1>
-              <p>{page === 'overview' ? 'First-appointment access at Alderbridge University.' :
+              <p>{page === 'overview' ? 'Investigate first-appointment access at Alderbridge University.' :
                 page === 'planning' ? 'Compare plans and test them under the same future conditions.' :
                 page === 'decisions' ? 'Review proposed actions and local approvals.' :
                 page === 'history' ? 'Evidence and context from your current investigation.' :
@@ -216,7 +246,33 @@ function App() {
               })}
             </section>
 
-            <div className="snapshot-title">
+            <div className="workspace-grid investigation-grid">
+              {analyst}
+              <section className="analytics-stack" aria-labelledby="evidence-canvas-title">
+                <div className="canvas-heading">
+                  <div>
+                    <h2 id="evidence-canvas-title">Investigation canvas</h2>
+                    <p className="subtle">{viewingInvestigation ? 'Charts and source receipts for this question' : 'Baseline demand and first-appointment activity'}</p>
+                  </div>
+                  {viewingInvestigation ? (
+                    <button className="text-button" onClick={() => setSelectedMessageId('baseline')}>
+                      <ArrowDownRight size={14} /> View baseline
+                    </button>
+                  ) : <a className="text-button" href="#operational-snapshot">Operational snapshot <ArrowDownRight size={14} /></a>}
+                </div>
+                {viewingInvestigation && selected ? (
+                  selected.charts.length > 0 ?
+                    selected.charts.map((chart) => <ChartCard key={chart.id} chart={chart} openEvidence={openProof} />) :
+                    <section className="card info-card">
+                      <h2>Investigation evidence</h2>
+                      <p>{selected.evidence.length ? 'Open the evidence linked to each finding in the conversation.' :
+                        'A supported measure and a measurable reporting window will populate this canvas.'}</p>
+                    </section>
+                ) : <ChartCard key={overview.charts[0].id} chart={overview.charts[0]} openEvidence={openProof} />}
+              </section>
+            </div>
+
+            <div className="snapshot-title supporting-snapshot" id="operational-snapshot">
               <div><h2>Operational snapshot</h2><span>As of {printDate(overview.scope.period.end, true)}</span></div>
               {metadata && <label className="select-wrap compact">
                 <Search size={15} /><span className="sr-only">Source department</span>
@@ -247,22 +303,7 @@ function App() {
                 </article>
               })}
             </section>
-            <div className="workspace-grid">
-              <div className="analytics-stack">
-                {viewingInvestigation && selected ? (
-                  <>
-                    <div className="result-label"><MessageSquare size={15} /><span>From your investigation</span>
-                      <button className="text-button" onClick={() => setSelectedMessageId('baseline')}>
-                        <ArrowDownRight size={14} /> View snapshot
-                      </button></div>
-                    {selected.charts.map((chart) => (
-                      <ChartCard key={chart.id} chart={chart} openEvidence={openProof} />
-                    ))}
-                  </>
-                ) : overview.charts.map((chart) => <ChartCard key={chart.id} chart={chart} openEvidence={openProof} />)}
-              </div>
-              {analyst}
-            </div>
+            {overview.charts.slice(1).map((chart) => <ChartCard key={chart.id} chart={chart} openEvidence={openProof} />)}
           </>}
           {page === 'history' && <div className="workspace-grid">
             <section className="card info-card">
@@ -277,7 +318,11 @@ function App() {
             {analyst}
           </div>}
           {overview && <div hidden={page !== 'planning'}><Futures overview={overview} context={planningContext}
-            chatResultId={scopeChanged ? null : latest?.preview_result_id} onEvidence={openProof}
+            chatResultId={scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
+            onDiscuss={(result) => {
+              showPage('overview')
+              void ask('Explain why you recommended this intervention and which checks matter most.', result.id)
+            }}
             onDraft={(result, plan) => setDraft({ result, plan })} /></div>}
           {page === 'decisions' && health && <Decisions highlight={highlight} onEvidence={openProof} />}
           {page === 'methods' && metadata && <div className="methods-grid">

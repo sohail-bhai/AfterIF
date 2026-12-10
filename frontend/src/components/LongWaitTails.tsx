@@ -44,6 +44,9 @@ function PendingLane({ label, long, total }: { label: string; long: number; tota
 export function LongWaitTails({ reference, plan, onEvidence }: {
   reference: PlanResult; plan: PlanResult; onEvidence: () => void
 }) {
+  const difference = share(plan.outcome.completed_over_21, plan.outcome.served) -
+    share(reference.outcome.completed_over_21, reference.outcome.served)
+  const measured = plan.outcome.served > 0 && reference.outcome.served > 0 && Math.abs(difference) >= .05
   return <section className="card wait-tail" aria-label="Long-wait distribution">
     <div className="card-top">
       <div><div className="section-marker"><Clock3 size={20} /><h2>Who waits past three weeks?</h2></div>
@@ -55,6 +58,8 @@ export function LongWaitTails({ reference, plan, onEvidence }: {
       <CompletedPopulation result={plan} selected />
     </div>
     <div className="wait-legend"><span><i /> Within 21 days</span><span><i /> Over 21 days</span></div>
+    {measured && <p className="wait-gap">The selected plan had a <strong>{number.format(Math.abs(difference))} percentage-point
+      {difference < 0 ? ' lower' : ' higher'}</strong> share of completed visits over 21 days.</p>}
     <section className="wait-pending" aria-label="Pending referrals at horizon end">
       <h3>Still pending at the end</h3>
       <p className="subtle">Pending more than 21 days / all pending referrals, averaged across matched futures.</p>

@@ -51,6 +51,7 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
   const alternative = result.candidates.find((candidate) => candidate.plan.id !== option?.plan.id)
   const excluded = result.rejected[0]
   const measured = option?.guardrails.filter((gate) => ['Effectiveness', 'Equity', 'Resilience'].includes(gate.name)) ?? []
+  const evidenceLimit = option?.guardrails.find((gate) => gate.name === 'Evidence' && gate.status === 'not_assessed')
   const canApprove = option?.eligible === true && result.run_meta.status === 'complete'
   const heading = result.run_meta.mode === 'preview' ? 'Quick preview' :
     canApprove && option.plan.id === result.qualifying_plan_id ? 'Recommended intervention' :
@@ -60,8 +61,8 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
       'At least one option reached the guarded goal in this preview. Explore Futures to test qualification.' :
       'The tested options fell short of the guarded goal in this preview.') :
       'The tested options fell short of full qualification for local approval.'
-  return <section className="decision-brief" aria-labelledby="executive-title">
-    <div className="decision-lead">
+  return <section className="decision-brief" aria-labelledby="executive-title" data-mode={result.run_meta.mode}>
+    <header className="decision-masthead">
       <div className="brief-caption"><ClipboardCheck size={17} />
         <h2 id="executive-title">{heading}</h2>
         <span>{result.run_meta.mode === 'preview' ? 'One modeled comparison' : 'Executive decision brief'}</span>
@@ -69,9 +70,10 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
       <div className="brief-headline">
         <span className="brief-state">{canApprove ? <CheckCircle2 size={17} /> : <GitFork size={17} />}
           {canApprove ? 'Eligible for local approval' : option ? 'Under review' : 'All options excluded'}</span>
-        <h3>{option?.plan.label ?? 'Revisit the goal and operating constraints'}</h3>
+        <h3 data-brief-title>{option?.plan.label ?? 'Revisit the goal and operating constraints'}</h3>
         <p>{summary}</p>
       </div>
+    </header>
       {result.run_meta.mode === 'parallel' && <section className="brief-waits" aria-label="Median first-appointment wait comparison">
         <header><h4>Median first-appointment wait</h4>
           {improvement !== null && improvement > 0 && <span className="brief-improvement"><ArrowDownRight size={17} />
@@ -88,6 +90,8 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
         <p className="brief-wait-scope">{historical && <span>Historical period {printDate(historical.scope.period.start)} to {printDate(historical.scope.period.end, true)}. </span>}
           Projections average the last {Math.min(4, result.target.horizon_weeks)} weeks’ median across modeled futures.</p>
       </section>}
+    <div className="decision-details">
+    <div className="decision-lead">
       <dl className="brief-metrics">
         {(result.run_meta.mode === 'parallel' && primary.key === 'final_four_week_median_days' ? [second] : [primary, second]).map(({ key, label, unit }) => <div key={key}>
           <dt>{label}</dt>
@@ -119,7 +123,7 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
         <button className="text-button" onClick={onDiscuss} disabled={disabled}>Ask about this comparison <ArrowRight size={15} /></button>
       </div>
     </div>
-    <div className="brief-rationale">
+    <aside className="brief-rationale">
       <div className="section-marker"><ShieldCheck size={19} /><h3>What the checks found</h3></div>
       {canApprove && option.plan.id === result.qualifying_plan_id && <p className="ranking-note">
         The search prioritized {RANKING[result.objective ?? 'robust']} among tested options.
@@ -127,6 +131,7 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
       {measured.length > 0 ? <ul className="brief-checks">
         {measured.map((gate) => <li key={gate.name}><b>{gate.name}</b><p>{gate.explanation}</p></li>)}
       </ul> : <p className="brief-empty">Static constraints left only the no-action reference for this run.</p>}
+      {evidenceLimit && <p className="brief-evidence-limit">{evidenceLimit.explanation}</p>}
       <details className="brief-details">
         <summary>Alternatives and assumptions</summary>
         <p>{number.format(result.run_meta.candidates_tested)} options tested · {number.format(result.rejected.length)} excluded before simulation.</p>
@@ -136,6 +141,7 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
         <p>{result.validation}</p>
         <ul>{result.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
       </details>
+    </aside>
     </div>
   </section>
 }

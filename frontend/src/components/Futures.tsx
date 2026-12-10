@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Check, ChevronRight, CircleMinus, GitFork, Play, ReceiptText, Shield, X } from 'lucide-react'
+import { flushSync } from 'react-dom'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleMinus, GitFork, Play, ReceiptText, Shield, X } from 'lucide-react'
 import { api, number, printDate, rupees } from '../api'
 import { FutureTrajectory } from './FutureTrajectory'
 import { TailComparison } from './TailComparison'
 import { DecisionBrief } from './DecisionBrief'
-import { LabPlayback, preferredPlan } from './LabPlayback'
+import { LabPlayback, preferredPlan, type ReviewTransfer } from './LabPlayback'
 import type {
   Context, DecisionObjective, Department, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Scope, Simulation,
 } from '../types'
@@ -116,13 +117,15 @@ type FuturesProps = {
   active: boolean
   context?: Context
   chatResultId?: string | null
+  originQuestion?: string
+  onReturn: () => void
   onEvidence: (ids: string[]) => void
   onDraft: (result: Simulation, plan: PlanResult) => void
   onDiscuss: (result: Simulation) => void
   onBusyChange: (busy: boolean) => void
 }
 
-export function Futures({ overview, departments, active, context, chatResultId, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
+export function Futures({ overview, departments, active, context, chatResultId, originQuestion, onReturn, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
   const [form, setForm] = useState<Inputs>(() => inputsFrom(context, overview.dataset.seed))
   const [result, setResult] = useState<Simulation | null>(null)
   const [resultKey, setResultKey] = useState<string | null>(null)
@@ -299,9 +302,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
         setJob(queued)
         sessionStorage.setItem(SAVED_JOB, queued.id)
         sessionStorage.setItem(SAVED_SUBMISSION, JSON.stringify(submitted))
-        if (window.matchMedia('(max-width: 1080px)').matches) {
-          labRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
-        }
+        labRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
       }
     } catch (failure) {
       setError(displayError(failure))
@@ -328,27 +329,51 @@ export function Futures({ overview, departments, active, context, chatResultId, 
     void run('preview', next)
   }
 
-  function showReport(view: 'brief' | 'crash') {
-    setReviewView(view)
-    requestAnimationFrame(() => {
-      reportRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+  function showReport(view: 'brief' | 'crash', transfer?: ReviewTransfer) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const focusReport = (behavior: ScrollBehavior) => {
+      reportRef.current?.scrollIntoView({ block: 'start', behavior })
       reportRef.current?.focus({ preventScroll: true })
-    })
+    }
+    const source = transfer?.sourceTitle
+    if (transfer && source && !reduced && typeof document.startViewTransition === 'function') {
+      source.style.viewTransitionName = 'selected-plan'
+      let destination: HTMLElement | null = null
+      const transition = document.startViewTransition(() => {
+        source.style.viewTransitionName = ''
+        flushSync(() => { transfer.closeLab(); setReviewView(view) })
+        destination = reportRef.current?.querySelector('[data-brief-title]') ?? null
+        if (destination) destination.style.viewTransitionName = 'selected-plan'
+        focusReport('instant')
+      })
+      void transition.ready.catch(() => {})
+      const clear = () => { if (destination) destination.style.viewTransitionName = '' }
+      void transition.finished.then(clear, clear)
+      return
+    }
+    transfer?.closeLab()
+    setReviewView(view)
+    requestAnimationFrame(() => focusReport(reduced ? 'instant' : 'smooth'))
   }
 
   const choice = result?.candidates.find((option) => option.plan.id === selected)
   return (
     <div className="futures">
+      {originQuestion && <div className="planning-origin">
+        <button type="button" className="text-button" onClick={onReturn}><ArrowLeft size={16} /> Return to investigation</button>
+        <span title={originQuestion}>{originQuestion}</span>
+      </div>}
       <div className="lab-layout">
       <section className="card plan-controls">
-        <div className="plan-header"><h2>Define the outcome</h2><p className="subtle">
+        <div className="plan-header"><h2>Goal and constraints</h2><p className="subtle">
           {printDate(scope.period.start)}–{printDate(scope.period.end, true)} baseline
           {scope.excluded_department_ids.length ? ' · Excluding ' + scope.excluded_department_ids.join(', ') : ''}
           {scope.department_ids.length ? ' · ' + scope.department_ids.join(', ') : ''}
         </p></div>
         <form onSubmit={(event) => { event.preventDefault(); void run('parallel') }}>
           <fieldset disabled={disabled} className="control-fieldset">
-            <div className="control-grid">
+            <div className="goal-bar">
+            <div className="control-grid goal-fields">
               <label>Target metric<select value={form.metric} onChange={(event) => update('metric', event.target.value as GoalMetric)}>
                 {Object.entries(METRICS).map(([key, option]) => <option key={key} value={key}>{option.label}</option>)}
               </select></label>
@@ -363,11 +388,12 @@ export function Futures({ overview, departments, active, context, chatResultId, 
                 <option value="any">Allow catalogue staffing</option>
               </select></label>
             </div>
+            <button className="button primary explore-button" type="submit"><GitFork size={17} /> Explore Futures <ArrowRight size={17} /></button>
+            </div>
             <div className="selected-scenarios"><Shield size={15} />
               <span>{form.deepScenarios.length > 0 ? form.deepScenarios.map((name) => SCENARIOS[name]).join(' · ') : 'Choose a scenario in advanced settings'}</span>
             </div>
             <div className="plan-actions">
-              <button className="button primary explore-button" type="submit"><GitFork size={17} /> Explore Futures <ArrowRight size={17} /></button>
               <button className="button secondary" type="button" onClick={() => void run('preview')}><Play size={15} /> Quick preview</button>
               {result && <button className="button secondary break-button" type="button" onClick={breakDecision}>
                 <Shield size={16} /> Break my decision
@@ -432,9 +458,10 @@ export function Futures({ overview, departments, active, context, chatResultId, 
           {job.error && <p className="inline-error">{job.error}</p>}
         </div>}
       </section>
-      <div ref={labRef}>
-        <LabPlayback departments={departments} result={result} job={job} busy={busy} autoPlay={active && !!result && playback === result.id}
-          onCrashTest={() => showReport('crash')} onBrief={() => showReport('brief')} />
+      <div className="lab-anchor" ref={labRef}>
+        <LabPlayback departments={departments} result={result} job={job} busy={busy}
+          active={active} autoPlay={active && !!result && playback === result.id}
+          onCrashTest={() => showReport('crash')} onBrief={(transfer) => showReport('brief', transfer)} />
       </div>
       </div>
       {result && <div className="review-workspace" ref={reportRef} tabIndex={-1} aria-label="Review simulation results">
@@ -592,6 +619,7 @@ function CrashTest({ result, option, onEvidence }: {
     {option.added_weekly_slots != null && <p className="subtle capacity-context">
       Modeled added scheduled capacity · {quantity(option.added_weekly_slots)} slots per week on average
     </p>}
+    <details className="comparison-details crash-metrics"><summary>Metrics by scenario</summary>
     <div className="crash-grid">
       <section>
         <h3>Waits and access across the horizon</h3>
@@ -612,6 +640,7 @@ function CrashTest({ result, option, onEvidence }: {
         <p className="subtle">Baseline → plan across the same scenario.</p>
       </section>
     </div>
+    </details>
     <details className="comparison-details"><summary>Department access checks</summary>
       <div className="table-scroll"><table><thead><tr><th scope="col">Source department</th><th scope="col">Check</th>
         <th scope="col">Paired P90</th><th scope="col">Max P90 increase</th><th scope="col">Max completion drop</th><th scope="col">Max overdue increase</th>

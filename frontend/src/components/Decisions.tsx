@@ -39,7 +39,7 @@ export function DraftDrawer({ result, plan, onClose, onSaved }: {
     }
   }
 
-  return <dialog ref={dialog} className="drawer" aria-labelledby="draft-title" onClose={onClose}>
+  return <dialog ref={dialog} className="drawer draft-drawer" aria-labelledby="draft-title" onClose={onClose}>
     <div className="drawer-content">
       <div className="drawer-header">
         <div className="section-marker"><ClipboardCheck size={19} /><h2 id="draft-title">Draft action plan</h2></div>
@@ -57,7 +57,9 @@ export function DraftDrawer({ result, plan, onClose, onSaved }: {
           <label>Review rationale<textarea rows={4} maxLength={600} value={rationale}
             onChange={(event) => setRationale(event.target.value)} placeholder="Optional operational context" /></label>
           {error && <p className="inline-error" role="alert">{error}</p>}
-          <button className="button primary" disabled={busy} type="submit"><FileCheck2 size={16} /> Save local draft</button>
+          <button className="button primary" disabled={busy} type="submit">
+            {busy ? <span className="spinner" /> : <FileCheck2 size={16} />} {busy ? 'Saving draft…' : 'Save local draft'}
+          </button>
         </form>
       </div>
     </div>
@@ -70,6 +72,7 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
   const [loading, setLoading] = useState(true)
   const [approving, setApproving] = useState(false)
   const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
   useEffect(() => {
     let active = true
     api<Decision[]>('/decisions').then((records) => {
@@ -81,7 +84,7 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
       if (active) setError(message(failure))
     }).finally(() => { if (active) setLoading(false) })
     return () => { active = false }
-  }, [])
+  }, [retry])
 
   async function approve(id: string) {
     if (approving) return
@@ -100,7 +103,11 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
   const entry = entries.find((item) => item.id === selected)
   return <>
     {loading && <p className="loading" role="status"><span className="spinner" /> Loading local decisions…</p>}
-    {error && <p className="inline-error" role="alert">{error}</p>}
+    {error && <p className="inline-error" role="alert">{error}
+      {entries.length === 0 && <button className="text-button" onClick={() => {
+        setError(''); setLoading(true); setRetry((value) => value + 1)
+      }}>Retry</button>}
+    </p>}
     {!loading && !error && entries.length === 0 && <section className="card info-card">
       <h2>Decision history</h2><p>Draft an intervention from a Parallel Futures comparison to start a review.</p>
     </section>}
@@ -112,7 +119,7 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
           <span>{item.plan.plan.label}<small>{item.state === 'approved' ? 'Approved locally' : 'Draft'} · Review {printDate(item.request.review_date)}</small></span>
         </button>)}</div>
       </section>
-      {entry && <section className="card info-card decision-entry">
+      {entry && <section className="card info-card decision-entry" aria-label="Decision record">
         <div className="card-top"><div><h2>{entry.plan.plan.label}</h2><p className="subtle">{goalText(entry.target)}</p></div>
           <span className="pill" role="status"><ClipboardCheck size={15} /> {entry.state === 'approved' ? 'Approved locally' : 'Draft'}</span>
         </div>
@@ -136,7 +143,10 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
         <div className="crash-footer">
           <span className="subtle">{entry.followup}</span>
           {entry.state === 'draft' && <button className="button primary" disabled={!entry.plan.eligible || approving}
-            onClick={() => void approve(entry.id)}><ClipboardCheck size={16} /> Approve in demo</button>}
+            onClick={() => void approve(entry.id)}>
+            {approving ? <span className="spinner" /> : <ClipboardCheck size={16} />}
+            {approving ? 'Approving…' : 'Approve in demo'}
+          </button>}
         </div>
         {entry.state === 'draft' && <p className="subtle">{entry.plan.eligible ? 'Approval creates a local audit record for this synthetic exercise.' :
           'Approval requires a completed run that passes the operational gates and the independent seed check.'}</p>}

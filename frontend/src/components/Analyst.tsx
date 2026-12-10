@@ -1,17 +1,23 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, ArrowUp, ArrowUpRight, ChartNoAxesCombined, Check, GitFork, MessageSquare, ReceiptText, RotateCcw } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react'
+import { ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, ChartNoAxesCombined, Check, GitFork, RotateCcw } from 'lucide-react'
 import { number, printDate, rupees } from '../api'
 import type { Answer, Context, Exchange, ToolStep } from '../types'
+import { ChartCard } from './Charts'
 
 type Props = {
-  exchanges: Exchange[]
+  selected?: Exchange
+  latestId?: string
   suggestions: string[]
+  scopeControls: ReactNode
   inputRef: React.RefObject<HTMLTextAreaElement | null>
+  draft: string
+  setDraft: Dispatch<SetStateAction<string>>
   onAsk: (question: string) => Promise<boolean>
   onReset: () => void
   onPlanning: (answer: Answer) => void
   onEvidence: (ids: string[]) => void
   loading: boolean
+  scopeChanged: boolean
   error: string
   providerMode: 'demo' | 'configured'
   offline: boolean
@@ -52,120 +58,148 @@ export function ContextSummary({ context }: { context: Context }) {
   </div>
 }
 
-export function AnalystPanel({ exchanges, suggestions, inputRef, onAsk, onReset, onPlanning, onEvidence,
-  loading, error, providerMode, offline, progress, pendingQuestion }: Props) {
-  const [draft, setDraft] = useState('')
+export function AnalystPanel({ selected, latestId, suggestions, scopeControls, inputRef, draft, setDraft,
+  onAsk, onReset, onPlanning, onEvidence, loading, scopeChanged, error, providerMode, offline, progress, pendingQuestion }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null)
-  const thread = useRef<HTMLDivElement>(null)
-  const latest = exchanges.at(-1)?.answer
-  const mode = offline ? 'demo' : latest?.provider_mode ?? providerMode
-  useEffect(() => {
-    const container = thread.current
-    const recent = container?.lastElementChild
-    if (container && recent) {
-      container.scrollTop += recent.getBoundingClientRect().top - container.getBoundingClientRect().top - 12
-    }
-  }, [exchanges, loading, progress.length])
+  const [related, setRelated] = useState<string[]>([])
+  const form = useRef<HTMLFormElement>(null)
+  const origin = useRef<number | null>(null)
+  const moving = useRef<Animation | null>(null)
+  const answer = selected?.answer
+  const question = pendingQuestion || selected?.question
+  const active = !!question
+  const mode = offline ? 'demo' : answer?.provider_mode ?? providerMode
+  const modeLabel = mode === 'provider' ? 'Tool-enabled analyst' : mode === 'configured' ? 'Provider ready' :
+    mode === 'fallback' ? 'Offline fallback' : 'Offline analyst'
+
+  useLayoutEffect(() => {
+    if (!active || origin.current === null || !form.current) return
+    const composer = form.current
+    const distance = origin.current - composer.getBoundingClientRect().top
+    origin.current = null
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches || Math.abs(distance) < 6) return
+    moving.current?.cancel()
+    moving.current = composer.animate([{ transform: 'translateY(' + distance + 'px)' }, { transform: 'translateY(0)' }],
+      { duration: 310, easing: 'cubic-bezier(.22,.75,.25,1)' })
+    return () => moving.current?.cancel()
+  }, [active])
+
+  function ask(questionToAsk: string) {
+    if (!active) origin.current = form.current?.getBoundingClientRect().top ?? null
+    setRelated([])
+    return onAsk(questionToAsk)
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()
-    const question = draft.trim()
-    if (!question || loading) return
+    const value = draft.trim()
+    if (!value || loading) return
     setDraft('')
-    if (!await onAsk(question)) setDraft((current) => current || question)
+    if (!await ask(value)) setDraft((current) => current || value)
   }
 
-  return (
-    <section className="card analyst" aria-labelledby="analyst-title">
-      <header className="analyst-header">
-        <div className="analyst-logo"><MessageSquare size={19} /></div>
-        <div>
-          <h2 id="analyst-title">Ask AFTERIF</h2>
-          <p>{mode === 'provider' ? 'Tool-enabled analyst' : mode === 'configured' ? 'Tool-enabled provider ready' :
-            mode === 'fallback' ? 'Provider unavailable · demo fallback' : 'Demo mode · limited supported intents'}</p>
-        </div>
-        {exchanges.length > 0 && <button className="icon-button" title="New conversation"
-          aria-label="New conversation" onClick={onReset} disabled={loading}><RotateCcw size={16} /></button>}
-      </header>
-      {latest && <ContextSummary context={latest.context} />}
-      <div className="analyst-thread" ref={thread} role="log" aria-label="Conversation" aria-live="polite">
-        {exchanges.length === 0 && <div className="analyst-start">
-          <h3>What would you like to investigate?</h3>
-          <div className="suggestions">{suggestions.slice(0, 3).map((question) => (
-            <button key={question} className="suggestion" type="button" disabled={loading} onClick={() => void onAsk(question)}>
-              <span>{question}</span><ArrowUpRight size={15} />
-            </button>
-          ))}</div>
-        </div>}
-        {exchanges.map(({ question, answer }) => (
-          <article className="exchange" key={answer.message_id}>
-            <div className="question">{question}</div>
-            <div className="answer">
-              {answer === latest && answer.tool_trace.length > 0 && !loading && <ul className="completed-checks" aria-label="Completed investigation steps">
-                {answer.tool_trace.slice(0, 3).map((step, index) => <li key={index} style={{ animationDelay: (index * 85) + 'ms' }}>
-                  <Check size={14} />{stepLabel(step)}
-                </li>)}
-              </ul>}
-              <p>{answer.summary}{!!answer.summary_evidence_ids?.length && <button className="inline-proof"
-                aria-label="Open evidence for the answer" onClick={() => onEvidence(answer.summary_evidence_ids ?? [])}>
-                <ReceiptText size={14} /></button>}</p>
-              {answer.findings.length > 0 && <ul className="findings">{answer.findings.slice(0, expanded === answer.message_id ? undefined : 3).map((item, index) => (
-                <li key={index}>{item.type !== 'observed' && <small className="finding-kind">
-                  {item.type === 'projected' ? 'Modeled' : 'Possible contributor'}
-                </small>}<span>{item.text}</span>{item.evidence_ids.length > 0 &&
-                  <button className="inline-proof" aria-label={'Open evidence for finding ' + (index + 1)}
-                    onClick={() => onEvidence(item.evidence_ids)}><ReceiptText size={14} /></button>}</li>
-              ))}</ul>}
-              {answer.findings.length > 3 && <button className="text-button show-findings" type="button"
-                aria-expanded={expanded === answer.message_id} onClick={() => setExpanded(expanded === answer.message_id ? null : answer.message_id)}>
-                {expanded === answer.message_id ? 'Show fewer findings' : 'Show all findings'}
-              </button>}
-              {!!answer.next_steps?.length && <details className="small-details"><summary>Operational next steps</summary>
-                <ul>{answer.next_steps.map((item, index) => <li key={index}>{item.text}{item.evidence_ids.length > 0 &&
-                  <button className="inline-proof" aria-label={'Open evidence for next step ' + (index + 1)}
-                    onClick={() => onEvidence(item.evidence_ids)}><ReceiptText size={14} /></button>}</li>)}</ul>
-              </details>}
-              {answer.limitations.length > 0 && <details className="small-details">
-                <summary>Limitations</summary><ul>{answer.limitations.map((line) => <li key={line}>{line}</li>)}</ul>
-              </details>}
-              {answer.tool_trace.length > 0 && <details className="small-details"><summary>Completed data checks</summary>
-                <ul>{answer.tool_trace.map((step, index) => <li key={index}>{stepLabel(step)} · {step.elapsed_ms} ms</li>)}</ul>
-              </details>}
-              {answer.simulation_offer && <button className="button primary plan-link" onClick={() => onPlanning(answer)}>
-                <GitFork size={16} /> Compare interventions <ArrowRight size={16} />
-              </button>}
-              {answer === latest && answer.intent === 'investigate' && !answer.context.target && !answer.simulation_offer && !loading &&
-                <button className="button secondary plan-link" onClick={() => void onAsk(PREPARED_GOAL)}>
-                  <ChartNoAxesCombined size={16} /> Try a 20-day goal <ArrowRight size={16} />
-                </button>}
-            </div>
-          </article>
-        ))}
-        {loading && <div className="pending-investigation">
-          {pendingQuestion && <div className="question">{pendingQuestion}</div>}
-          <p className="pending" role="status"><span className="spinner" /> Checking the workspace…</p>
-          {progress.length > 0 && <ul className="live-steps" aria-label="Completed checks this turn">{progress.map((step, index) => (
-            <li key={index}><Check size={13} /><span>{stepLabel(step)}</span><small>{step.elapsed_ms} ms</small></li>
-          ))}</ul>}
-        </div>}
+  return <section className={'investigation' + (active ? ' is-active' : '')} aria-labelledby="analyst-title">
+    <header className="investigation-header">
+      <div className="analyst-identity">
+        <span className="analyst-symbol" aria-hidden="true"><GitFork size={17} strokeWidth={2.15} /></span>
+        <b>Ask AFTERIF</b><span className="analyst-mode"><i />{modeLabel}</span>
+        {answer && <button className="text-button new-investigation" title="New conversation"
+          aria-label="New conversation" onClick={onReset} disabled={loading}><RotateCcw size={15} /><span>New investigation</span></button>}
       </div>
-      <form className="composer" onSubmit={(event) => void submit(event)}>
-        {error && <p className="inline-error" role="alert">{error}</p>}
-        {latest && !loading && <div className="followups" aria-label="Suggested follow-up questions">
-          {latest.suggested_followups.slice(0, 2).map((question) => <button type="button" key={question}
-            className="text-button" onClick={() => void onAsk(question)}>{question}<ArrowUpRight size={13} /></button>)}
-        </div>}
-        <div className="composer-box">
-          <label className="sr-only" htmlFor="analyst-question">Ask an operations question</label>
-          <textarea id="analyst-question" ref={inputRef} rows={2} maxLength={600} placeholder="Ask about waits, referrals, or capacity…"
-            value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) void submit(event)
-            }} />
-          <button className="send-button" type="submit" aria-label="Send question" disabled={loading || !draft.trim()}>
-            <ArrowUp size={17} />
-          </button>
+      <h1 id="analyst-title">{question || 'What would you like to change?'}</h1>
+      {answer && !pendingQuestion ? <ContextSummary context={answer.context} /> : !active &&
+        <p className="welcome-copy">Investigate first-appointment access and test what could improve it.</p>}
+    </header>
+
+    {pendingQuestion ? <section className="investigation-pending" aria-label="Investigation in progress" aria-busy="true">
+      <p className="pending" role="status"><span className="spinner" /> Checking the workspace…</p>
+      {progress.length > 0 ? <ul className="live-steps" aria-label="Completed checks this turn">
+        {progress.map((step, index) => <li key={index}><Check size={15} /><span>{stepLabel(step)}</span>
+          <small>{step.elapsed_ms} ms</small></li>)}</ul> :
+        <div className="loading-bars" aria-hidden="true"><i /><i /><i /></div>}
+    </section> : answer && <article className="investigation-answer" key={answer.message_id}>
+      {answer.tool_trace.length > 0 && <ul className="completed-checks" aria-label="Completed investigation steps">
+        {answer.tool_trace.slice(0, 3).map((step, index) =>
+          <li key={index}><Check size={14} />{stepLabel(step)}</li>)}</ul>}
+      <p className="answer-conclusion">{answer.summary}{!!answer.summary_evidence_ids?.length && <button
+        className="inline-proof" aria-label="Open evidence for the answer"
+        onClick={() => onEvidence(answer.summary_evidence_ids ?? [])}>Proof <ArrowUpRight size={13} /></button>}</p>
+      {answer.findings.length > 0 && <ol className="findings">
+        {answer.findings.slice(0, expanded === answer.message_id ? undefined : 3).map((item, index) =>
+          <li key={index} onPointerEnter={() => setRelated(item.evidence_ids)} onPointerLeave={() => setRelated([])}
+            onFocus={() => setRelated(item.evidence_ids)} onBlur={() => setRelated([])}>
+            <div>{item.type !== 'observed' && <span className="finding-kind">
+              {item.type === 'projected' ? 'Modeled' : 'Possible contributor'}</span>}{item.text}</div>
+            {item.evidence_ids.length > 0 && <button className="finding-proof" aria-label={'Open evidence for finding ' + (index + 1)}
+              title={'Open evidence for finding ' + (index + 1)} onClick={() => onEvidence(item.evidence_ids)}>
+              <span>{index + 1}</span><ArrowUpRight size={13} />
+            </button>}
+          </li>)}
+      </ol>}
+      {answer.findings.length > 3 && <button className="text-button show-findings" type="button"
+        aria-expanded={expanded === answer.message_id} onClick={() => setExpanded(expanded === answer.message_id ? null : answer.message_id)}>
+        {expanded === answer.message_id ? 'Show fewer findings' : 'Show all findings'}
+      </button>}
+
+      {answer.simulation_offer && <button className="button primary plan-link" disabled={loading} onClick={() => onPlanning(answer)}>
+        <GitFork size={17} /> Compare interventions <ArrowRight size={16} />
+      </button>}
+      {answer.message_id === latestId && answer.intent === 'investigate' && !answer.context.target && !answer.simulation_offer &&
+        <button className="button secondary plan-link" disabled={loading} onClick={() => void ask(PREPARED_GOAL)}>
+          <ChartNoAxesCombined size={17} /> Try a 20-day goal <ArrowRight size={16} />
+        </button>}
+
+      {answer.charts.length > 0 && <div className="investigation-charts" aria-label="Charts for this investigation">
+        {answer.charts.map((chart) => <ChartCard key={chart.id} chart={chart} openEvidence={onEvidence}
+          highlighted={related.some((id) => chart.evidence_ids.includes(id))} />)}
+      </div>}
+      <div className="investigation-details">
+        {!!answer.next_steps?.length && <details className="small-details"><summary>Operational next steps</summary>
+          <ul>{answer.next_steps.map((item, index) => <li key={index}>{item.text}{item.evidence_ids.length > 0 &&
+            <button className="inline-proof" aria-label={'Open evidence for next step ' + (index + 1)}
+              onClick={() => onEvidence(item.evidence_ids)}><ArrowUpRight size={14} />Proof</button>}</li>)}</ul>
+        </details>}
+        {answer.limitations.length > 0 && <details className="small-details">
+          <summary>Limitations</summary><ul>{answer.limitations.map((line) => <li key={line}>{line}</li>)}</ul>
+        </details>}
+        {answer.tool_trace.length > 0 && <details className="small-details"><summary>Completed data checks</summary>
+          <ul>{answer.tool_trace.map((step, index) => <li key={index}>{stepLabel(step)} · {step.elapsed_ms} ms</li>)}</ul>
+        </details>}
+      </div>
+    </article>}
+
+    <form className="composer" ref={form} onSubmit={(event) => void submit(event)}>
+      {error && <p className="inline-error" role="alert">{error}</p>}
+      {answer && !pendingQuestion && <div className="followups" aria-label="Suggested follow-up questions">
+        {answer.suggested_followups.slice(0, 2).map((suggestion) => <button type="button" key={suggestion} disabled={loading}
+          className="text-button" onClick={() => void ask(suggestion)}>{suggestion}<ArrowUpRight size={14} /></button>)}
+      </div>}
+      <div className="composer-box">
+        <label className="sr-only" htmlFor="analyst-question">Ask an operations question</label>
+        <textarea id="analyst-question" ref={inputRef} rows={1} maxLength={600}
+          readOnly={loading} placeholder={active ? 'Ask a follow-up…' : 'Ask about waits, referrals, or capacity…'}
+          value={draft} onChange={(event) => setDraft(event.target.value)} onKeyDown={(event) => {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) void submit(event)
+          }} />
+        <div className="composer-toolbar">
+          <div className="composer-scope" role="group" aria-label="Reporting scope">{scopeControls}</div>
+          <div className="composer-submit"><kbd title="Enter to submit. Shift+Enter starts a new line.">↵</kbd>
+            <button className="send-button" type="submit" aria-label="Send question" disabled={loading || !draft.trim()}>
+              {pendingQuestion ? <span className="spinner" /> : <ArrowUp size={17} />}<span>Ask</span>
+            </button></div>
         </div>
-      </form>
-    </section>
-  )
+      </div>
+      {scopeChanged && <p className="scope-update"><ArrowDownRight size={14} /> {loading ?
+        'Updating the reporting scope…' : 'The next question uses the selected reporting scope.'}</p>}
+    </form>
+
+    {!active && <div className="starter-questions">
+      <h2>Suggested investigations</h2>
+      <div className="suggestions">{suggestions.slice(0, 3).map((suggestion, index) => {
+        const Icon = [ChartNoAxesCombined, GitFork, ArrowDownRight][index]
+        return <button key={suggestion} className="suggestion" type="button" disabled={loading}
+          onClick={() => void ask(suggestion)}><Icon size={18} /><span>{suggestion}</span><ArrowUpRight size={15} /></button>
+      })}</div>
+    </div>}
+  </section>
 }

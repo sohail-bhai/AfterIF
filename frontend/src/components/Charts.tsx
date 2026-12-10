@@ -6,12 +6,13 @@ import {
 import { number, printDate } from '../api'
 import type { Chart } from '../types'
 
-const COLORS = ['#247b61', '#9c6c33', '#749e92', '#566d95']
+const COLORS = ['#23785c', '#a3583e', '#647d54', '#4b655b']
 const KIND = { synthetic_observed: 'Synthetic records', projection: 'Modeled projection', simulation: 'Simulation' }
+const TOOLTIP = { borderRadius: 8, border: '1px solid #d9e4d9', background: '#fff', boxShadow: '0 5px 18px #193c301f', fontSize: 13 }
 
-type Props = { chart: Chart; openEvidence: (ids: string[]) => void }
+type Props = { chart: Chart; openEvidence: (ids: string[]) => void; highlighted?: boolean }
 
-export function ChartCard({ chart, openEvidence }: Props) {
+export function ChartCard({ chart, openEvidence, highlighted }: Props) {
   const [table, setTable] = useState(false)
   const gradient = useId().replace(/[^a-zA-Z0-9]/g, '')
   const plotSeries = chart.series.filter((series) => !['visits', 'n', 'overdue'].includes(series.key))
@@ -21,10 +22,10 @@ export function ChartCard({ chart, openEvidence }: Props) {
   const isLine = chart.type === 'line'
   const useTable = table || chart.type === 'table'
   const height = horizontal ? Math.max(180, chart.rows.length * (chart.id === 'department-waits' ? 29 : 37) + 32) : 230
-  const tick = { fill: '#52645d', fontSize: 11 }
+  const tick = { fill: '#52655b', fontSize: 12 }
 
   return (
-    <section className="card chart-card" aria-label={chart.title}>
+    <section className="card chart-card" aria-label={chart.title} data-highlighted={highlighted || undefined}>
       <div className="card-top">
         <div>
           <h2>{chart.title}</h2>
@@ -75,7 +76,7 @@ export function ChartCard({ chart, openEvidence }: Props) {
                   <CartesianGrid vertical={false} stroke="#e6ebe6" strokeDasharray="3 4" />
                   <XAxis dataKey={chart.x_key} axisLine={false} tickLine={false} tick={tick} tickMargin={10} minTickGap={15} />
                   <YAxis axisLine={false} tickLine={false} tick={tick} tickMargin={6} tickCount={5} />
-                  <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #dce5de' }} />
+                  <Tooltip contentStyle={TOOLTIP} cursor={{ stroke: '#a9bfb0' }} />
                   {plotSeries.map((series, index) => <Area key={series.key} type="monotone" dataKey={series.key}
                     name={series.label} isAnimationActive={false} strokeWidth={index === 0 ? 2.6 : 1.9}
                     strokeDasharray={index === 0 ? undefined : '5 4'} stroke={COLORS[index]}
@@ -89,7 +90,7 @@ export function ChartCard({ chart, openEvidence }: Props) {
                     axisLine={false} tickLine={false} tick={tick} tickMargin={8} />
                   <YAxis type={horizontal ? 'category' : 'number'} dataKey={horizontal ? chart.x_key : undefined}
                     axisLine={false} tickLine={false} tick={tick} width={horizontal ? 125 : 42} />
-                  <Tooltip cursor={{ fill: '#e8f0ea', fillOpacity: .7 }} contentStyle={{ borderRadius: 8, border: '1px solid #dce5de' }} />
+                  <Tooltip cursor={{ fill: '#edf2eb' }} contentStyle={TOOLTIP} />
                   {plotSeries.map((series, index) => <Bar key={series.key} dataKey={series.key} name={series.label}
                     fill={COLORS[index]} isAnimationActive={false} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
                     maxBarSize={horizontal ? 12 : 42} />)}

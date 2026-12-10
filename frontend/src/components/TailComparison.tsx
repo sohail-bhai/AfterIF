@@ -10,6 +10,7 @@ export function TailComparison({ result, option, onEvidence }: {
   onEvidence: (ids: string[]) => void
 }) {
   const [compareId, setCompareId] = useState('')
+  const [showChart, setShowChart] = useState(false)
   const optionMedian = option.outcome.median_wait_days
   const peers = result.candidates.filter((item) => item.plan.id !== option.plan.id && item.outcome.median_wait_days !== null)
     .sort((left, right) => {
@@ -57,11 +58,14 @@ export function TailComparison({ result, option, onEvidence }: {
       {medianGap !== null && medianGap <= 2 && <p className="tail-note">Completed-visit medians are {number.format(medianGap)} days apart.</p>}
     </div>
     <LongWaitTails reference={reference} plan={option} onEvidence={() => onEvidence(proof)} />
-    <ChartCard chart={chart} openEvidence={onEvidence} />
     {widest && Math.abs(widest.delta) >= .1 && <p className="tail-note">
       {widest.name} shows the largest P90 difference among source departments with complete matched samples
       ({number.format(widest.baseline)} → {number.format(widest.selected)} days).
       {' '}<button className="text-button" onClick={() => onEvidence(proof)}>Cohort proof</button>
     </p>}
+    <details className="comparison-details tail-chart-details" onToggle={(event) => setShowChart(event.currentTarget.open)}>
+      <summary>Median and P90 chart</summary>
+      {showChart && <ChartCard chart={chart} openEvidence={onEvidence} />}
+    </details>
   </div>
 }

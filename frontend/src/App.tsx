@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
-  ArrowDownToLine, ArrowDownRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
-  ClipboardCheck, Clock3, Database, FlaskConical, GitFork, History, LayoutGrid, MessageSquare,
+  ArrowDownToLine, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
+  ClipboardCheck, Clock3, Database, FlaskConical, GitFork, History, LayoutGrid, PanelLeftClose, PanelLeftOpen,
   ReceiptText, Search, Settings2, UsersRound,
 } from 'lucide-react'
 import { api, number, printDate } from './api'
@@ -15,13 +15,14 @@ import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overvi
 
 type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'methods'
 const NAV = [
-  { page: 'overview', title: 'Workspace', Icon: LayoutGrid },
-  { page: 'history', title: 'Conversation', Icon: History },
-  { page: 'planning', title: 'Parallel Futures', Icon: GitFork },
-  { page: 'decisions', title: 'Decisions', Icon: ClipboardCheck },
+  { page: 'overview', title: 'Workspace', short: 'Workspace', Icon: LayoutGrid },
+  { page: 'planning', title: 'Parallel Futures', short: 'Futures', Icon: GitFork },
+  { page: 'decisions', title: 'Decisions', short: 'Decisions', Icon: ClipboardCheck },
+  { page: 'history', title: 'Investigation history', short: 'History', Icon: History },
+  { page: 'methods', title: 'Data & methodology', short: 'Data', Icon: Database },
 ] as const
 const TITLES: Record<Page, string> = {
-  overview: 'Wellbeing intelligence', history: 'Conversation', planning: 'Parallel Futures',
+  overview: 'Workspace', history: 'Investigation history', planning: 'Parallel Futures',
   decisions: 'Decisions', methods: 'Data & methodology',
 }
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
@@ -31,12 +32,15 @@ const OFFLINE_KEY = 'afterif-offline-analyst'
 
 function App() {
   const [page, setPage] = useState<Page>('overview')
+  const [navExpanded, setNavExpanded] = useState(false)
+  const [operationalOpen, setOperationalOpen] = useState(false)
   const [overview, setOverview] = useState<Overview | null>(null)
   const [metadata, setMetadata] = useState<Metadata | null>(null)
   const [health, setHealth] = useState<Health | null>(null)
   const [weeks, setWeeks] = useState(8)
   const [department, setDepartment] = useState('')
   const [exchanges, setExchanges] = useState<Exchange[]>([])
+  const [questionDraft, setQuestionDraft] = useState('')
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
   const [chatId, setChatId] = useState<string | null>(null)
   const [scopeChanged, setScopeChanged] = useState(false)
@@ -57,9 +61,13 @@ function App() {
   const [resetError, setResetError] = useState('')
   const [simulationBusy, setSimulationBusy] = useState(false)
   const composer = useRef<HTMLTextAreaElement>(null)
-  const latest = exchanges.at(-1)?.answer
-  const selected = exchanges.find(({ answer }) => answer.message_id === selectedMessageId)?.answer ?? latest
-  const viewingInvestigation = !!selected && selectedMessageId !== 'baseline'
+  const main = useRef<HTMLElement>(null)
+  const scrollPositions = useRef<Partial<Record<Page, number>>>({})
+  const nextScroll = useRef<number | null>(null)
+  const inFlight = useRef(false)
+  const selectedExchange = exchanges.find(({ answer }) => answer.message_id === selectedMessageId) ?? exchanges.at(-1)
+  const selected = selectedExchange?.answer
+  const contextPeriod = (scopeChanged ? overview?.scope : selected?.context.scope ?? overview?.scope)?.period
   const planningContext = useMemo(() => selected && scopeChanged && overview ?
     { ...selected.context, scope: overview.scope } : selected?.context, [selected, overview, scopeChanged])
 
@@ -121,9 +129,21 @@ function App() {
     return () => { controller.abort(); clearTimeout(timer) }
   }, [traceId])
 
-  function showPage(next: Page) {
+  useLayoutEffect(() => {
+    if (nextScroll.current === null) return
+    main.current?.focus({ preventScroll: true })
+    window.scrollTo({ top: nextScroll.current, behavior: 'instant' })
+    nextScroll.current = null
+  }, [page])
+
+  function showPage(next: Page, fromTop = false) {
+    if (next === page) {
+      if (fromTop) window.scrollTo({ top: 0, behavior: 'instant' })
+      return
+    }
+    scrollPositions.current[page] = window.scrollY
+    nextScroll.current = fromTop ? 0 : scrollPositions.current[next] ?? 0
     setPage(next)
-    window.scrollTo({ top: 0 })
   }
 
   async function openProof(ids: string[]) {
@@ -135,13 +155,15 @@ function App() {
   }
 
   async function ask(question: string, simulationId?: string) {
-    if (!overview || busy || snapshotPending) return false
+    if (!overview || inFlight.current || snapshotPending) return false
+    inFlight.current = true
     const run = crypto.randomUUID()
     setBusy(true)
     setProgress([])
     setTraceId(run)
     setPendingQuestion(question)
     setChatError('')
+    setOperationalOpen(false)
     const scope = (!chatId || scopeChanged) && !simulationId ? overview.scope : undefined
     try {
       const answer = await api<Answer>('/chat', {
@@ -160,6 +182,7 @@ function App() {
       setChatError(error instanceof Error ? error.message : 'The analyst is temporarily unavailable.')
       return false
     } finally {
+      inFlight.current = false
       setBusy(false)
       setPendingQuestion('')
       setTraceId(null)
@@ -170,8 +193,11 @@ function App() {
     setChatId(null)
     setExchanges([])
     setSelectedMessageId(null)
+    setQuestionDraft('')
     setChatError('')
+    setScopeChanged(false)
     sessionStorage.removeItem(CHAT_KEY)
+    window.scrollTo({ top: 0, behavior: 'instant' })
     composer.current?.focus()
   }
 
@@ -189,175 +215,148 @@ function App() {
     }
   }
 
-  const analyst = overview && metadata && <AnalystPanel exchanges={exchanges} suggestions={metadata.supported_questions}
-    inputRef={composer} onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
-    onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning') }}
-    onReset={resetConversation} loading={busy || snapshotPending} error={chatError}
-    offline={offline} providerMode={health?.provider_mode ?? 'demo'} />
+  const scopeControls = metadata && <>
+    <label className="select-wrap">
+      <CalendarDays size={16} /><span className="sr-only">Reporting window</span>
+      <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
+        setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true)
+      }}>
+        {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
+      </select><ChevronDown size={14} className="select-chevron" />
+    </label>
+    <label className="select-wrap">
+      <Search size={16} /><span className="sr-only">Source department</span>
+      <select value={department} disabled={busy || snapshotPending} onChange={(event) => {
+        setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true)
+      }}>
+        <option value="">All departments</option>{metadata.departments.map((item) =>
+          <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select><ChevronDown size={14} className="select-chevron" />
+    </label>
+  </>
 
   return (
-    <div className="shell">
+    <div className={'shell' + (navExpanded ? ' nav-expanded' : '')}>
       <a href="#main-content" className="skip-link">Skip to workspace</a>
       <aside className="sidebar">
-        <button className="brand" onClick={() => showPage('overview')} aria-label="AFTERIF workspace">
-          <span className="brand-icon"><GitFork size={21} strokeWidth={2.2} /></span>
-          <span>AFTER<span className="brand-accent">IF</span><small>Explore before you decide.</small></span>
+        <button className="brand" onClick={() => showPage('overview', true)} aria-label="AFTERIF workspace">
+          <span className="brand-icon"><GitFork size={22} strokeWidth={2.15} /></span>
+          <span className="brand-name">AFTERIF</span>
         </button>
-        <nav className="nav-main" aria-label="Main navigation">
-          {NAV.map(({ page: name, title, Icon }) => <button key={name} type="button" className="nav-button"
+        <nav className="nav-main" id="workspace-navigation" aria-label="Main navigation">
+          {NAV.map(({ page: name, title, short, Icon }) => <button key={name} type="button" className="nav-button"
             aria-label={title} title={title} aria-current={page === name ? 'page' : undefined} onClick={() => showPage(name)}>
-            <Icon size={18} /><span>{title}</span>{page === name && <ChevronRight className="nav-chevron" size={15} />}
+            <Icon size={19} strokeWidth={1.65} /><span className="nav-short" aria-hidden="true">{short}</span>
+            <span className="nav-long" aria-hidden="true">{title}</span>
           </button>)}
         </nav>
         <div className="sidebar-footer">
-          <button className="nav-button" aria-label="Data & methodology" title="Data & methodology"
-            aria-current={page === 'methods' ? 'page' : undefined} onClick={() => showPage('methods')}>
-            <Database size={17} /><span>Data & methodology</span>
+          <button type="button" className="nav-expand" aria-controls="workspace-navigation" aria-expanded={navExpanded}
+            aria-label={navExpanded ? 'Collapse navigation' : 'Expand navigation'} title={navExpanded ? 'Collapse navigation' : 'Expand navigation'}
+            onClick={() => setNavExpanded((expanded) => !expanded)}>
+            {navExpanded ? <PanelLeftClose size={19} /> : <PanelLeftOpen size={19} />}
+            <span>Collapse</span>
           </button>
-          <div className="persona">
-            <span className="avatar">SW</span>
-            <div><strong>Head of Student Wellbeing</strong><small>Demo persona</small></div>
-          </div>
         </div>
       </aside>
-      <main id="main-content" className="main-content">
+
+      <main id="main-content" className="main-content" tabIndex={-1} ref={main}>
         <header className="topbar">
-          <div className="breadcrumbs"><span>Team 74</span><ChevronRight size={14} /><span>{TITLES[page]}</span></div>
-          <div className="top-indicators"><span className="pill demo-pill"><FlaskConical size={14} />Synthetic demo data</span>
+          <div className="breadcrumbs">
+            <span className="top-wordmark">AFTERIF</span>
+            <span className="workspace-name">{metadata?.workspace ?? 'Alderbridge University'}</span>
+            <ChevronRight size={15} aria-hidden="true" /><span className="location-name">{TITLES[page]}</span>
+          </div>
+          <div className="top-indicators">
+            {contextPeriod && (page === 'overview' || page === 'planning') && <span className="top-context">
+              <CalendarDays size={15} /> {printDate(contextPeriod.start)}–{printDate(contextPeriod.end, true)}
+            </span>}
+            <span className="pill demo-pill"><FlaskConical size={14} />Synthetic demo data</span>
             <button className="icon-button demo-settings" aria-label="Demo controls" title="Demo controls"
               onClick={() => { setResetError(''); setDemoOpen(true) }}>
-              <Settings2 size={19} />
+              <Settings2 size={20} />
             </button>
           </div>
         </header>
-        <div className="page">
-          {page !== 'overview' && <div className={'page-intro' + (page === 'planning' ? ' lab-page-intro' : '')}>
-            <div>
-              <h1>{TITLES[page]}</h1>
-              <p>{page === 'planning' ? 'Start with one university. Explore what changes under different interventions.' :
-                page === 'decisions' ? 'Review proposed actions and local approvals.' :
-                page === 'history' ? 'Evidence and context from your current investigation.' :
-                'Sources, definitions, and assumptions for the synthetic workspace.'}</p>
-            </div>
+        <div className={'page page-' + page}>
+          {page !== 'overview' && <div className="page-intro">
+            <h1>{TITLES[page]}</h1>
+            {page === 'planning' && <p>Compare interventions against the same starting queue and future conditions.</p>}
           </div>}
-          {page === 'overview' && !overview && <div className="page-intro"><h1>Wellbeing intelligence</h1></div>}
           {pageError && <div className="error-banner" role="alert">{pageError}
             <button className="text-button" onClick={() => { setPageError(''); setRetry((value) => value + 1) }}>Retry</button>
           </div>}
-          {!overview && !pageError && <p className="loading" role="status"><span className="spinner" /> Loading the synthetic workspace…</p>}
-          {page === 'overview' && overview && <>
-            <section className="story-hero" aria-label="Competition challenge scenario">
-              <div className="story-title">
-                <p className="story-tag"><span /> Alderbridge University</p>
-                <h1>Wellbeing intelligence</h1>
-                <p>Find what’s holding up first appointments.</p>
-              </div>
-              <div className="story-evidence">
-                <p>Challenge scenario <span>ServiceNow · Track 05</span></p>
-                <div className="story-stats">
-                  {overview.scenario_anchors.map((item, index) => {
-                    const Icon = ANCHOR_ICONS[index] ?? Clock3
-                    return <div className="story-stat" key={item.label}><Icon size={18} />
-                      <strong>{item.value}</strong><small>{item.label}</small></div>
-                  })}
-                </div>
-              </div>
-            </section>
-
-            <div className="investigation-bar">
-              <div><MessageSquare size={18} /><h2>Investigation workspace</h2></div>
-              <div className="intro-actions">
-                <label className="select-wrap"><CalendarDays size={16} /><span className="sr-only">Reporting window</span>
-                  <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
-                    setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
-                  }}>
-                    {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
-                  </select><ChevronDown size={14} className="select-chevron" />
-                </label>
-                <button className="button primary" onClick={() => composer.current?.focus()} disabled={!overview}>
-                  <MessageSquare size={16} /> Ask analyst
-                </button>
-              </div>
-            </div>
-
-            <div className="workspace-grid investigation-grid">
-              {analyst}
-              <section className="analytics-stack" aria-labelledby="evidence-canvas-title">
-                <div className="canvas-heading">
-                  <div>
-                    <h2 id="evidence-canvas-title">Investigation canvas</h2>
-                    <p className="subtle">{viewingInvestigation ? 'Charts and source receipts for this question' : 'Baseline demand and first-appointment activity'}</p>
-                  </div>
-                  {viewingInvestigation ? (
-                    <button className="text-button" onClick={() => setSelectedMessageId('baseline')}>
-                      <ArrowDownRight size={14} /> View baseline
-                    </button>
-                  ) : <a className="text-button" href="#operational-snapshot">Operational snapshot <ArrowDownRight size={14} /></a>}
-                </div>
-                {viewingInvestigation && selected ? (
-                  selected.charts.length > 0 ?
-                    selected.charts.map((chart) => <div className="chart-reveal" key={chart.id}>
-                      <ChartCard chart={chart} openEvidence={openProof} />
-                    </div>) :
-                    <section className="card info-card">
-                      <h2>Investigation evidence</h2>
-                      <p>{selected.evidence.length ? 'Open the evidence linked to each finding in the conversation.' :
-                        'A supported measure and a measurable reporting window will populate this canvas.'}</p>
-                    </section>
-                ) : <ChartCard key={overview.charts[0].id} chart={overview.charts[0]} openEvidence={openProof} />}
-              </section>
-            </div>
-
-            <div className="snapshot-title supporting-snapshot" id="operational-snapshot">
-              <div><h2>Operational snapshot</h2><span>As of {printDate(overview.scope.period.end, true)}</span></div>
-              {metadata && <label className="select-wrap compact">
-                <Search size={15} /><span className="sr-only">Source department</span>
-                <select value={department} disabled={busy || snapshotPending} onChange={(event) => {
-                  setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
-                }}>
-                  <option value="">All departments</option>{metadata.departments.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select><ChevronDown size={14} className="select-chevron" />
-              </label>}
-            </div>
-            <section className="metrics" aria-label="Synthetic operational metrics">
-              {overview.metrics.map((metric, index) => {
-                const Icon = METRIC_ICONS[index] ?? ChartNoAxesCombined
-                return <article className="card metric" key={metric.id}>
-                  <div className="metric-top"><span className={'metric-icon ' + metric.id}><Icon size={17} /></span>
-                    <button className="icon-button subtle-button" aria-label={'Open evidence for ' + metric.label}
-                      title="Open evidence" onClick={() => void openProof(metric.evidence_ids)}><ArrowUpRight size={17} /></button>
-                  </div>
-                  <h3>{metric.label}</h3>
-                  <div className="metric-value">{metric.value === null ? '—' : number.format(metric.value)}
-                    {metric.unit === 'days' && metric.value !== null && <span> days</span>}
-                  </div>
-                  <p className={index === 2 && metric.detail.startsWith('+') ? 'metric-change' : ''}>
-                    {index === 2 && metric.detail.startsWith('+') && <ArrowUpRight size={14} />}{metric.detail}
-                  </p>
-                </article>
-              })}
-            </section>
-            {overview.charts.slice(1).map((chart) => <ChartCard key={chart.id} chart={chart} openEvidence={openProof} />)}
-          </>}
-          {page === 'history' && <div className="workspace-grid">
-            <section className="card info-card">
-              <h2>Current investigation</h2>
-              {exchanges.length === 0 && <p>Questions you ask the analyst appear here.</p>}
-              <div className="history-list">{exchanges.map(({ question, answer }) => (
-                <button key={answer.message_id} className="history-item" onClick={() => {
-                  setSelectedMessageId(answer.message_id); showPage('overview')
-                }}><span>{question}<small>{answer.intent.replaceAll('_', ' ')}</small></span><ChevronRight size={17} /></button>
-              ))}</div>
-            </section>
-            {analyst}
+          {(!overview || !metadata) && !pageError && <div className="workspace-loading" role="status">
+            <span className="spinner" /> Loading the synthetic workspace…
+            <div className="loading-bars" aria-hidden="true"><i /><i /><i /></div>
           </div>}
+
+          {page === 'overview' && overview && metadata && <>
+            <AnalystPanel selected={selectedExchange} latestId={exchanges.at(-1)?.answer.message_id}
+              suggestions={metadata.supported_questions} scopeControls={scopeControls}
+              inputRef={composer} draft={questionDraft} setDraft={setQuestionDraft}
+              onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
+              onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning', true) }}
+              onReset={resetConversation} loading={busy || snapshotPending} scopeChanged={scopeChanged}
+              error={chatError} offline={offline} providerMode={health?.provider_mode ?? 'demo'} />
+
+            {!selectedExchange && !pendingQuestion && <section className="challenge-strip" aria-label="Competition challenge scenario">
+              <div className="challenge-source"><strong>Challenge scenario</strong><span>ServiceNow · Track 05</span></div>
+              {overview.scenario_anchors.map((item, index) => {
+                const Icon = ANCHOR_ICONS[index] ?? Clock3
+                return <div className="challenge-stat" key={item.label}><Icon size={17} aria-hidden="true" />
+                  <div><strong>{item.value}</strong><span>{item.label}</span></div>
+                </div>
+              })}
+            </section>}
+
+            <details className="operational-overview" open={operationalOpen}
+              onToggle={(event) => setOperationalOpen(event.currentTarget.open)}>
+              <summary><ChartNoAxesCombined size={19} /><span>Operational overview</span>
+                <small>As of {printDate(overview.scope.period.end, true)}</small><ChevronDown size={17} />
+              </summary>
+              {operationalOpen && <div>
+                <section className="metrics" aria-label="Synthetic operational metrics">
+                  {overview.metrics.map((metric, index) => {
+                    const Icon = METRIC_ICONS[index] ?? ChartNoAxesCombined
+                    return <article className="metric" key={metric.id}>
+                      <div className="metric-top"><span className={'metric-icon ' + metric.id}><Icon size={17} /></span>
+                        <button className="icon-button" aria-label={'Open evidence for ' + metric.label}
+                          title="Open evidence" onClick={() => void openProof(metric.evidence_ids)}><ArrowUpRight size={17} /></button>
+                      </div>
+                      <h3>{metric.label}</h3>
+                      <div className="metric-value">{metric.value === null ? '—' : number.format(metric.value)}
+                        {metric.unit === 'days' && metric.value !== null && <span> days</span>}
+                      </div>
+                      <p>{metric.detail}</p>
+                    </article>
+                  })}
+                </section>
+                <div className="overview-charts">{overview.charts.map((chart) =>
+                  <ChartCard key={chart.id} chart={chart} openEvidence={openProof} />)}</div>
+              </div>}
+            </details>
+          </>}
+
+          {page === 'history' && <section className="investigation-history" aria-label="Current investigation">
+            {exchanges.length === 0 ? <div className="history-empty"><History size={25} />
+              <h2>No investigations yet</h2><p>Questions you ask the analyst appear here.</p>
+              <button className="button secondary" onClick={() => showPage('overview', true)}>Open workspace</button>
+            </div> : <div className="history-list">{[...exchanges].reverse().map(({ question, answer }) => (
+              <button key={answer.message_id} className="history-item" onClick={() => {
+                setSelectedMessageId(answer.message_id); showPage('overview', true)
+              }}>
+                <span>{question}<small>{answer.intent.replaceAll('_', ' ')} · {printDate(answer.context.scope.period.start)}–{printDate(answer.context.scope.period.end)}</small></span>
+                <ChevronRight size={18} />
+              </button>
+            ))}</div>}
+          </section>}
           {overview && metadata && <div hidden={page !== 'planning'}><Futures overview={overview} departments={metadata.departments}
             active={page === 'planning'} context={planningContext} onBusyChange={setSimulationBusy}
+            originQuestion={selectedExchange?.question} onReturn={() => showPage('overview')}
             chatResultId={scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
             onDiscuss={(result) => {
-              showPage('overview')
+              showPage('overview', true)
               void ask('Explain why you recommended this intervention and which checks matter most.', result.id)
             }}
             onDraft={(result, plan) => setDraft({ result, plan })} /></div>}
@@ -386,7 +385,6 @@ function App() {
               ))}</ul>
             </section>
           </div>}
-          <footer className="page-footer"><span>AFTERIF · Team 74</span><span>Routine first appointments · Synthetic workspace</span></footer>
         </div>
       </main>
       {evidence && <EvidenceDrawer evidence={evidence} onClose={() => setEvidence(null)} />}

@@ -1,0 +1,116 @@
+from dataclasses import replace
+from datetime import date
+from statistics import mean
+from threading import Event
+from time import sleep
+
+from app.analytics import quantile, week_scope
+from app.data.repository import Repository
+from app.schemas import Constraints, Goal, Scenario
+from app.simulation.compare import Cancelled, catalogue, compare, constant_flow_requirement, equity, prepare
+from app.simulation.contracts import JobRequest, PreviewRequest
+from app.simulation.engine import Cohort, Run, Snapshot, Ticket, future, simulate
+from app.simulation.jobs import LocalJobs
+
+
+def test_analytic_rewind_and_tail_examples():
+    assert [300 + 4 * (140 - cap) for cap in [100, 120, 140, 160]] == [460, 380, 300, 220]
+    assert constant_flow_requirement(300, 140, 100, 8) == 165
+    a = [10] * 80 + [30] * 20
+    b = [10] * 50 + [18] * 50
+    assert mean(a) == mean(b) == 14
+    assert (sum(wait > 21 for wait in a), sum(wait > 21 for wait in b)) == (20, 0)
+    assert (quantile(a, .9), quantile(b, .9)) == (30, 18)
+
+
+def small_snapshot():
+    return Snapshot(
+        start=date(2026, 12, 7), pending=(Ticket(1, "eng", -12, 0, 0), Ticket(2, "eng", -5, 0, 0)),
+        weekday_slots=((1,), (1,), (1,), (1,), (1,), (), ()),
+        weekday_arrivals=(0, 0, 0, 0, 0, 0, 0), departments=("eng",), weights=(1,),
+        turnaround={"eng": (2,)}, show_rate=1.0, advance_rate=0.0, selected=frozenset({"eng"}),
+        arrivals_per_week=0, first_visits_per_week=5,
+    )
+
+
+def test_capacity_conservation_no_staff_no_demand_and_cancellation():
+    baseline = catalogue(1)[0]
+    snapshot = small_snapshot()
+    normal = future(snapshot, Scenario(), 74, 1, noisy=False)
+    result = simulate(snapshot, normal, baseline).outcome
+    assert result.served + result.pending == 2
+    assert (result.served, result.unused_slots, result.arrivals) == (2, 3, 0)
+    shortage = future(snapshot, Scenario(name="custom", staff_unavailable=1), 74, 1, noisy=False)
+    outcome = simulate(snapshot, shortage, baseline).outcome
+    assert (outcome.served, outcome.pending, outcome.available_slots) == (0, 2, 0)
+    assert outcome.median_wait_days is None
+    delayed = next(plan for plan in catalogue(1) if plan.temporary_staff and not plan.expedite_intake and not plan.recover_slots)
+    assert simulate(snapshot, normal, delayed).outcome == result
+    no_attendance = simulate(replace(snapshot, show_rate=0.0, advance_rate=1.0), normal, baseline).outcome
+    assert no_attendance.served == 0
+    assert no_attendance.pending == 2
+    empty = simulate(replace(snapshot, pending=()), normal, baseline).outcome
+    assert empty.served == empty.pending == 0
+
+
+def test_zero_budget_comparison_and_paired_reproducibility(tmp_path):
+    repo = Repository(tmp_path / "model.sqlite3")
+    kwargs = dict(target=Goal(metric="backlog_end", value=100), scope=week_scope(repo.dataset.as_of),
+                  baseline_version=repo.dataset.version, constraints=Constraints(budget_inr=0, hiring_policy="none"))
+    empty = compare(repo, prepare(repo, PreviewRequest(**kwargs)))
+    assert len(empty.rejected) == 19
+    assert not empty.candidates
+    assert empty.run_meta.actual_runs == 1
+    assert empty.reverse.required_weekly == 192
+    kwargs["constraints"] = Constraints(budget_inr=200_000)
+    request = JobRequest(**kwargs, samples_per_plan=2, max_candidates=3,
+                         scenario_set=[Scenario(), Scenario(name="combined")])
+    work = prepare(repo, request)
+    first = compare(repo, work)
+    second = compare(repo, work)
+    assert first.run_meta.actual_runs == work.planned_runs == second.run_meta.actual_runs
+    assert first.run_meta.feasible_untested > 0
+    assert first.run_meta.input_hash == second.run_meta.input_hash
+    assert first.baseline.outcome == second.baseline.outcome
+    assert [item.outcome for item in first.candidates] == [item.outcome for item in second.candidates]
+    assert first.baseline.scenarios[1].outcome.arrivals > first.baseline.scenarios[0].outcome.arrivals
+    assert first.baseline.scenarios[1].outcome.available_slots < first.baseline.scenarios[0].outcome.available_slots
+    for plan in first.candidates:
+        assert [s.outcome.arrivals for s in plan.scenarios] == [s.outcome.arrivals for s in first.baseline.scenarios]
+
+
+def test_equity_flags_harm_and_small_samples_separately():
+    snapshot = small_snapshot()
+    outcome = simulate(snapshot, future(snapshot, Scenario(), 74, 1, noisy=False), catalogue(1)[0]).outcome
+    base = Run(outcome, {"eng": Cohort(80, 20, 80, 15), "arts": Cohort(9, 12, 60, 5)})
+    plan = Run(outcome, {"eng": Cohort(80, 24, 76, 17), "arts": Cohort(12, 12, 60, 5)})
+    comparison = equity([plan], [base], {"eng": "Engineering", "arts": "Arts"})
+    assert [item.status for item in comparison] == ["fail", "not_assessed"]
+
+
+def test_job_cancellation_is_persisted(tmp_path, monkeypatch):
+    from app.simulation import jobs
+
+    started = Event()
+
+    def controlled(repository, work, *, progress, cancelled):
+        started.set()
+        progress(1)
+        while not cancelled():
+            sleep(.01)
+        raise Cancelled
+
+    monkeypatch.setattr(jobs, "compare", controlled)
+    repo = Repository(tmp_path / "cancel.sqlite3")
+    request = JobRequest(target=Goal(metric="backlog_end", value=100), scope=week_scope(repo.dataset.as_of),
+                         baseline_version=repo.dataset.version)
+    worker = LocalJobs(repo)
+    try:
+        job = worker.submit("owner", prepare(repo, request))
+        assert started.wait(timeout=2)
+        assert worker.cancel("different", job.id) is None
+        worker.cancel("owner", job.id)
+    finally:
+        worker.close()
+    status = worker.get("owner", job.id)
+    assert status.status == "cancelled" and status.processed == 1

@@ -1,0 +1,190 @@
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import Field, model_validator
+
+from ..schemas import Constraints, Contract, Evidence, Goal, Key, Scenario, Scope
+
+
+MODEL_VERSION = "routine-queue-v1"
+SCENARIO_NAMES = {
+    "normal": "Normal", "high_demand": "Demand +20%", "exams": "Exam period",
+    "staff_shortage": "Two staff unavailable", "combined": "Demand +20% and two staff unavailable",
+    "custom": "Custom stress",
+}
+
+
+class PreviewRequest(Contract):
+    target: Goal
+    scope: Scope
+    constraints: Constraints = Field(default_factory=Constraints)
+    scenario: Scenario = Field(default_factory=Scenario)
+    baseline_version: Key
+    seed: int = Field(default=74, ge=0, le=2**31 - 1)
+
+
+class JobRequest(PreviewRequest):
+    scenario_set: list[Scenario] = Field(
+        default_factory=lambda: [Scenario(name=name) for name in SCENARIO_NAMES if name != "custom"],
+        min_length=1, max_length=6,
+    )
+    samples_per_plan: int = Field(default=4, ge=2, le=12)
+    max_candidates: int = Field(default=19, ge=1, le=19)
+
+    @model_validator(mode="after")
+    def no_duplicate_scenarios(self):
+        names = {scenario.name for scenario in self.scenario_set}
+        if len(names) != len(self.scenario_set):
+            raise ValueError("Select each scenario at most once.")
+        return self
+
+
+class Plan(Contract, frozen=True):
+    id: Key
+    label: str
+    temporary_staff: int
+    expedite_intake: bool
+    recover_slots: bool
+    modeled_cost_inr: int
+    lead_weeks: int
+
+
+class Outcome(Contract):
+    arrivals: float
+    served: float
+    pending: float
+    pending_over_21: float
+    pending_p90_days: float | None
+    mean_wait_days: float | None
+    median_wait_days: float | None
+    p90_wait_days: float | None
+    final_four_week_median_days: float | None
+    final_four_week_p90_days: float | None
+    completed_over_21: float
+    completion_rate: float
+    overdue_rate: float
+    available_slots: float
+    unused_slots: float
+    utilization_pct: float | None
+
+
+class ScenarioResult(Contract):
+    name: Key
+    label: str
+    samples: int
+    target_fraction: float
+    outcome: Outcome
+
+
+class Guardrail(Contract):
+    name: Literal["Effectiveness", "Feasibility", "Equity", "Resilience", "Evidence"]
+    status: Literal["pass", "fail", "not_assessed"]
+    threshold: str
+    explanation: str
+    evidence_ids: list[Key] = Field(default_factory=list)
+
+
+class CohortComparison(Contract):
+    department: Key
+    label: str
+    status: Literal["pass", "fail", "not_assessed"]
+    largest_p90_increase_days: float | None
+    largest_completion_drop_pp: float | None
+    largest_overdue_increase_pp: float | None
+
+
+class PlanResult(Contract):
+    plan: Plan
+    outcome: Outcome
+    scenarios: list[ScenarioResult]
+    target_fraction: float
+    worst_overdue_rate: float
+    final_median_band: list[float | None]
+    guardrails: list[Guardrail] = Field(default_factory=list)
+    cohorts: list[CohortComparison] = Field(default_factory=list)
+    eligible: bool = False
+    evidence_ids: list[Key] = Field(default_factory=list)
+
+
+class Rejected(Contract):
+    plan: Plan
+    reasons: list[str]
+
+
+class Reverse(Contract):
+    required_weekly: int
+    additional_weekly: int
+    historic_weekly: float
+    intake_weekly: float
+    opening_pending: int
+    evidence_ids: list[Key]
+
+
+class RunMetadata(Contract):
+    model_version: Key = MODEL_VERSION
+    dataset_version: Key
+    input_hash: str
+    seed: int
+    futures: int
+    actual_runs: int
+    planned_runs: int
+    catalogue_size: int
+    candidates_tested: int
+    feasible_untested: int
+    elapsed_ms: int
+    mode: Literal["preview", "parallel"]
+    status: Literal["complete", "partial"]
+
+
+class SimulationResult(Contract):
+    id: Key
+    target: Goal
+    baseline: PlanResult
+    candidates: list[PlanResult]
+    rejected: list[Rejected]
+    qualifying_plan_id: Key | None
+    assumptions: list[str]
+    validation: str
+    reverse: Reverse | None = None
+    evidence: list[Evidence]
+    run_meta: RunMetadata
+    projected_start: date
+    projected_end: date
+
+
+class JobStatus(Contract):
+    id: Key
+    status: Literal["queued", "running", "complete", "partial", "cancelled", "failed"]
+    input_hash: str
+    processed: int = 0
+    total_planned: int
+    elapsed_ms: int = 0
+    result_id: Key | None = None
+    error: str | None = None
+    cache_hit: bool = False
+
+
+class DecisionRequest(Contract):
+    result_id: Key
+    plan_id: Key
+    owner_role: str = Field(min_length=3, max_length=100)
+    review_date: date
+    rationale: str = Field(default="", max_length=600)
+
+
+class Decision(Contract):
+    id: Key
+    state: Literal["draft", "approved"]
+    request: DecisionRequest
+    plan: PlanResult
+    baseline: Outcome
+    target: Goal
+    assumptions: list[str]
+    evidence: list[Evidence]
+    model_version: Key
+    dataset_version: Key
+    actions: list[str]
+    contingency: str
+    created_at: datetime
+    approved_at: datetime | None = None
+    followup: Literal["Awaiting follow-up data"] = "Awaiting follow-up data"

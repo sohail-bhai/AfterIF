@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowUpRight, Check, ChevronRight, CircleMinus, FlaskConical, GitFork, Play, ReceiptText, Shield, X } from 'lucide-react'
 import { api, number, printDate, rupees } from '../api'
+import { FutureTrajectory } from './FutureTrajectory'
 import type {
   Context, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Simulation,
 } from '../types'
@@ -31,6 +32,8 @@ type Inputs = {
   shockDemand: string
   shockStaff: string
   deepScenarios: ScenarioName[]
+  searchDepth: 'standard' | 'deep'
+  maxCandidates: string
   samples: string
   seed: string
 }
@@ -48,6 +51,8 @@ function inputsFrom(context: Context | undefined, seed: number): Inputs {
     shockDemand: String(context?.scenario.name === 'custom' ? context.scenario.demand_increase_pct : 20),
     shockStaff: String(context?.scenario.name === 'custom' ? context.scenario.staff_unavailable : 2),
     deepScenarios: context?.scenario.name === 'custom' ? [...DEFAULT_SCENARIOS, 'custom'] : [...DEFAULT_SCENARIOS],
+    searchDepth: 'standard',
+    maxCandidates: '',
     samples: '4',
     seed: String(seed),
   }
@@ -191,6 +196,8 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
           method: 'POST', body: JSON.stringify({
             ...payload, scenario_set: values.deepScenarios.map((name) => spec(name, values)),
             samples_per_plan: Number(values.samples),
+            search_depth: values.searchDepth,
+            max_candidates: values.maxCandidates ? Number(values.maxCandidates) : null,
           }),
         })
         setResult(null)
@@ -265,7 +272,12 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
                 })}
               </div>
               <div className="control-grid settings-grid">
-                <label>Samples per scenario<input type="number" min="2" max="12" value={form.samples}
+                <label>Search depth<select value={form.searchDepth} onChange={(event) => {
+                  const searchDepth = event.target.value as Inputs['searchDepth']
+                  setForm((old) => ({ ...old, searchDepth, maxCandidates: '', samples: searchDepth === 'standard' && Number(old.samples) > 12 ? '12' : old.samples }))
+                  setStale(true)
+                }}><option value="standard">Standard</option><option value="deep">Deep</option></select></label>
+                <label>Samples per scenario<input type="number" min="2" max={form.searchDepth === 'deep' ? 16 : 12} value={form.samples}
                   onChange={(event) => update('samples', event.target.value)} /></label>
                 <label>Seed<input type="number" min="0" max="2147483647" value={form.seed}
                   onChange={(event) => update('seed', event.target.value)} /></label>
@@ -273,6 +285,8 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
                   onChange={(event) => update('lead', event.target.value)} /></label>
                 <label>Maximum overtime hours<input type="number" min="0" max="500" step="any" placeholder="Optional"
                   value={form.overtime} onChange={(event) => update('overtime', event.target.value)} /></label>
+                {form.searchDepth === 'deep' && <label>Candidate cap<input type="number" min="1" max="143" placeholder="Use compute budget"
+                  value={form.maxCandidates} onChange={(event) => update('maxCandidates', event.target.value)} /></label>}
               </div>
             </details>
             {(form.scenario === 'custom' || form.deepScenarios.includes('custom')) && <div className="control-grid custom-fields">
@@ -295,12 +309,17 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
         {job && <div className="job" aria-live="polite">
           <div><b>{job.cache_hit ? 'Loaded matching completed run' : 'Parallel Futures · ' + job.status}</b>
             <span>{number.format(job.processed)} of {number.format(job.total_planned)} plan–future runs</span></div>
+          {job.candidate_plans != null && <p className="subtle">
+            {number.format(job.candidate_plans)} selected plans · {number.format(job.static_rejections ?? 0)} excluded ·
+            {' '}{number.format(job.screening_futures ?? 0)} screening futures
+          </p>}
           {running && <progress value={job.processed} max={job.total_planned} aria-label="Completed plan–future runs" />}
           {running && <button className="text-button" type="button" disabled={cancelPending} onClick={() => void cancel()}>
             {cancelPending ? 'Cancellation requested' : 'Cancel run'}</button>}
           {job.error && <p className="inline-error">{job.error}</p>}
         </div>}
       </section>
+      {result && <FutureTrajectory result={result} selected={choice} onEvidence={onEvidence} />}
       {result && <Comparison result={result} stale={stale} choice={choice} onSelect={setSelected}
         onEvidence={onEvidence} onDraft={onDraft} onDiscuss={onDiscuss} disabled={disabled} />}
     </div>
@@ -340,7 +359,7 @@ function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onD
       <div className="card-top">
         <div><h2>Intervention comparison</h2><p className="subtle">{goalText(result.target)} · {result.target.horizon_weeks} weeks ·
           {' '}{printDate(result.projected_start)}–{printDate(result.projected_end, true)}</p></div>
-        <span className="pill">{run.mode === 'preview' ? 'Quick preview' : 'Parallel Futures'}</span>
+        <span className="pill">{run.mode === 'preview' ? 'Quick preview' : run.search_depth === 'deep' ? 'Deep search' : 'Standard search'}</span>
       </div>
       {stale && <p className="plan-callout warning" role="status">These results use earlier inputs. Run a new comparison to apply your changes.</p>}
       <p className="plan-callout">
@@ -355,6 +374,7 @@ function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onD
         <span><b>{number.format(run.actual_runs)}</b> actual runs</span><span><b>{run.futures}</b> paired futures</span>
         <span><b>{run.candidates_tested}</b> tested · {result.rejected.length} excluded · {run.feasible_untested} untested</span>
         <span>Seed <b>{run.seed}</b></span><span><b>{number.format(run.elapsed_ms)}</b> ms</span>
+        {run.max_referrals_per_future != null && <span>Largest future · <b>{number.format(run.max_referrals_per_future)}</b> modeled journeys</span>}
       </div>
       {!qualifying && closest && <p className="subtle">
         Lowest modeled {METRICS[result.target.metric].label.toLowerCase()} · {closest.plan.label}

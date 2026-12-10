@@ -8,7 +8,7 @@ The local branch is feat/foundation. The GitHub URL is configured as origin. Rev
 | DONE | B · Simulation | Paired baseline and interventions, catalogue constraints, reverse backlog arithmetic, wait tails, equity, seeded stress runs, cancellation and a local job cache. See simulator tests and actual run counts in validation. |
 | DONE | C · Workspace | Offline dashboard and analyst, responsive charts and tables, local proof and planning controls. See the Playwright workspace suite. |
 | DONE | D · Decision flow | CrashTest, local draft and idempotent approval, review and contingency fields, persistent audit after reload. See API and browser flows. |
-| NOT_STARTED | A | Verify the optional provider with an authorized model and key. Mocked timeout and invalid-response cases pass. |
+| NOT_STARTED | A | Verify the optional provider with an authorized model and key. Native function transport, adaptive selection, invalid arguments, forged claim rejection and fallback have local contract tests. |
 | NOT_STARTED | D | Run CI on GitHub after the initial source is published and rehearse the ten-minute pitch with teammates. |
 | NOT_STARTED | B | Extend the shared-pool model if needed. Candidate areas include detailed booking schedules, approved staffing options and more validation seeds. |
 

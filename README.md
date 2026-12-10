@@ -38,12 +38,12 @@ npm run build --prefix frontend
 
 ## Try the workflow
 
-1. In **Workspace**, ask “Why are first appointments taking so long?” Open a chart's **Proof** and switch the chart to its data table.
-2. Ask “Can we reduce typical waiting time to 10 days in 8 weeks, with a budget of Rs 200,000 and no permanent hiring?” Open **Compare interventions**. The seeded comparison shows the gap to the goal.
-3. Open **Parallel Futures settings**, choose scenarios, and run the comparison. **Break my decision** recomputes a preview at +20% demand and two staff unavailable.
-4. For the local approval flow, set 35 days over 8 weeks at ₹2,00,000. Select **Normal conditions** and **Demand +20%** with 4 samples per scenario and seed 74. Open **CrashTest**, draft the qualifying plan, then approve it in the demo. Approvals write a SQLite audit entry with the modeled baseline and proof.
+1. In **Workspace**, ask “Why are first appointments taking so long?” Then ask “Compare referrals and backlog from the last four weeks with the previous four weeks.” Watch the canvas change and open **Proof** on a chart or finding. The operational snapshot is below the investigation.
+2. Ask “Can we reach a median first wait of 25 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?” Open **Compare interventions**. Choose **Standard**, **Normal conditions** and **Demand +20%**, with 4 samples per scenario and seed 74. The fixture produces a qualifying improvement against modeled no action.
+3. Explore the paired queue and CrashTest, then use **Ask about this comparison** to discuss the same result and constraints. Draft a qualifying plan and approve it in the demo. Approval writes a SQLite audit entry with the modeled baseline and proof.
+4. For the fragile case, change the target to 10 days, choose **Deep**, and select the five named scenarios with the same seed and sample count. Inspect the closest tested outcome and the guardrails. **Break my decision** also recomputes a preview at +20% demand and two staff unavailable.
 
-The default analyst uses a limited offline intent parser. For optional provider-assisted intent selection, copy [.env.example](.env.example) to .env and fill in the three AFTERIF_LLM settings for your provider. The integration sends the typed question and previous intent. Backend code owns all metrics, charts, prices, narratives, and approval rules.
+The default demo uses a bounded offline planner that can run several analytical measures and carry context between questions. To enable native tool calling, copy [.env.example](.env.example) to .env and fill in the three AFTERIF_LLM settings for a Chat Completions endpoint and a model that supports strict function tools. The provider receives the submitted question, recent question context, synthetic workspace scope and bounded aggregate tool observations. Backend code validates all calls and supplies the numbers, chart rows, evidence, and approval rules. The workspace falls back to local analysis if provider execution fails.
 
 For an independent fresh demo, set AFTERIF_DB to a new path before launching. Use **New conversation** to clear the visible analyst thread for your tab. The app preserves each database on startup.
 
@@ -64,3 +64,4 @@ Playwright uses installed Microsoft Edge in this example. To use Playwright Chro
 - [Architecture](docs/ARCHITECTURE.md), [API contract](docs/API_CONTRACT.md), and [data definitions](docs/DATA_DICTIONARY.md)
 - [Simulator and thresholds](docs/SIMULATION_MODEL.md), [design decisions](docs/DECISIONS.md), and [dependency sources](docs/THIRD_PARTY.md)
 - [Validation](docs/VALIDATION.md) and [team handoff](docs/TASKS.md)
+- [Phase 2 implementation plan](docs/PHASE_2.md)

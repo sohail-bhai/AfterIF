@@ -12,3 +12,5 @@ Baseline is main at 3c04676. The generated dataset, Python suite, TypeScript bui
 | P4 | backend/app/analyst.py, frontend/tests, backend/tests, README.md, docs/VALIDATION.md | Evaluate a lightweight forecast by chronological accuracy. Rerun the integration suite and record actual benchmarks and external dependencies. |
 
 The configured provider runs through server-side AFTERIF_LLM settings. The local demo and the transport tests run with a synthetic SQLite fixture. Live verification requires an authorized provider endpoint, model and key.
+
+The branch implements all five local priorities. See [validation](VALIDATION.md) for actual results and [the demo script](DEMO_SCRIPT.md) for the reproducible achievable and infeasible cases. Deep search is bounded and reports eligible options outside the execution budget. Real university data and live provider configuration remain separate handoff items.

@@ -1,5 +1,26 @@
 # Validation · 10 December 2026
 
+## Phase 2 upgrade
+
+Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.
+
+| Check | Result |
+| --- | --- |
+| Python and Ruff | 26 tests passed and lint passed. The original tests were retained. Added coverage includes native provider tool calls over a mocked HTTP transport, adaptive planning, forged claim rejection, sticky filters, objective-specific rankings, weekly queue conservation, and rolling forecast selection. |
+| Frontend | TypeScript check and production Vite build passed. Five Playwright checks passed across 1440, 1024 and 390 pixels. The browser exercised multi-measure chat, proof, simulation-to-chat handoff, Standard and Deep, scenario switching, comparative tails and local approval. |
+| Optional provider | The native transport and fallback are tested locally. Live verification needs an authorized Chat Completions endpoint, tool-capable model and key. |
+
+Both cases use eight weeks, the same seed-74 synthetic history, a ₹2,00,000 cap, no permanent hiring and four samples per scenario.
+
+| Case | Actual runs | Measured engine time | Outcome |
+| --- | ---: | ---: | --- |
+| 25-day median · Standard · Normal and +20% demand | 158 | 866 ms | Four temporary staff plus slot recovery qualified. Final-period median 18.5 days versus 37.4 with no action. Modeled cost ₹1,92,250. |
+| 10-day median · Deep · Five named scenarios | 2,395 | 11,795 ms | 118 interventions tested, 11 excluded and 14 feasible options outside the execution budget. No option qualified. Closest mean final-period median 22.6 days. |
+
+These engine timings are from a local invocation. Both counts include independent validation. The larger run used 20 screening futures and five independent futures with up to 1,917 synthetic referral journeys per future. The measured work informed a cap of 2,400 total planned runs. Outcomes remain modeled until follow-up records exist.
+
+## Foundation baseline
+
 Windows 11, Python 3.12.10, Node 24.20.0 and Microsoft Edge. The source was copied into an empty temporary directory, installed from both lockfiles, built and exercised with a fresh test database.
 
 | Check | Result |

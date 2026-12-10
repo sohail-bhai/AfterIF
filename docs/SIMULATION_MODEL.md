@@ -8,15 +8,17 @@ Use up to eight weeks of historical demand, scheduled slot profiles, lag samples
 
 | Action | Discrete scope | Timing and modeled cost |
 | --- | --- | --- |
-| Temporary staff | 0–4 people, up to five extra routine weekday slots per person per day | Week two. ₹6,000 activation and ₹5,500 per active week per person |
-| Expedite intake | Off or on. Reduce administrative duration with a 55% rounded-up multiplier | Week one. ₹18,000 |
-| Recover slots | Off or on. Attempt to reuse half of eligible advance cancellations if a ready, available replacement exists | Week two. ₹9,000 activation and ₹750 per active week |
+| Temporary staff | 0–4 people, up to five extra routine weekday slots per person per day | Week two or three. ₹6,000 activation and ₹5,500 per active week per person |
+| Expedite intake | Off, 20%, 45% or 55% reduction, rounded to calendar days | Week one. ₹9,500, ₹18,000 or ₹26,500 |
+| Recover slots | Off, 25%, 50% or 75% of eligible advance cancellations, subject to a ready and available replacement | Week two. Activation of ₹6,000, ₹9,000 or ₹15,000 plus ₹500, ₹750 or ₹1,200 per active week |
 
 Full shocks replay +20% demand, a +35% exam-period spike, two unavailable staff, and combined staff and demand stress. The custom scenario accepts a persistent demand increase and staff outage. The shared roster still serves all departments when a goal uses a filtered reporting cohort. The model keeps future withdrawals at zero and excludes urgent and follow-up schedules.
 
 ## Comparison and review
 
-The catalogue has 20 combinations including no action. Filter cost, hiring, lead and horizon first. Search remaining combinations up to the requested cap. Rank from operational eligibility, guarded target fraction, worst pending-overdue share, cost and stable plan ID. The top two screening options and no action receive one extra independently seeded paired future per selected scenario. Screening and independent checks both gate local approval. Futures are illustrative samples. Their passing fraction has no population-level calibration.
+Quick and Standard use 20 combinations including no action. Deep uses 144, combining the three action dimensions with a week-two or week-three temporary start. Static filtering covers cost, hiring, staffing cap, lead and horizon. Deep spreads a bounded selection across feasible plan costs when the request or 2,400-run ceiling limits coverage. The result shows what was excluded, tested and left untested.
+
+The ranking offers resilience, lowest qualifying cost, best target outcome or fewest added scheduled slots. Qualifying options come first. A separate closest tested outcome stays available when no candidate qualifies. The top two screening options and no action receive one additional independently seeded paired future per selected scenario. The approval gates use both screening and independent results. Target-hit fractions describe sampled modeled futures.
 
 - **Effectiveness** requires at least 60% of reference runs to meet the target and service floor. A passing run completes at least 65% of initial plus new in-scope work, has no additional backlog, and stays within two percentage points of baseline completion.
 - **Feasibility** covers budget, staffing and start time. The catalogue adds no overtime and includes temporary positions only.
@@ -25,6 +27,8 @@ The catalogue has 20 combinations including no action. Filter cost, hiring, lead
 - **Evidence** remains unassessed for real-world efficacy. A local approval records the demo review.
 
 Wait targets use the final four weeks of completed appointments, or the full horizon for shorter plans. Full-horizon mean, median, P90, long waits, pending ages and workload completion appear alongside the target. The pending overdue share divides overdue pending referrals by opening plus incoming in-scope referrals. The displayed P10–P90 band summarizes sampled per-run final medians.
+
+Weekly queue points come from actual simulated opening referrals, weekly arrivals and first appointments served. The final week reconciles to pending referrals. Scenario charts use matched inputs and display empirical P10 and P90 when multiple samples are available. Added capacity is scheduled routine slots per week versus paired no action, distinct from completed appointments. CrashTest compares median and P90 with a tested alternative and reports cohort P90 only where matched data meet the sample rule.
 
 Rewind uses ceil(weekly arrivals + (opening backlog − target backlog) ÷ horizon), rounded no lower than zero. With 300 pending, 140 weekly arrivals, a target of 100 and eight weeks, the toy result is 165 first visits per week. This arithmetic assumes steady flows. Wait goals use simulated visits and completion safeguards.
 

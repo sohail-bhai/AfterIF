@@ -615,12 +615,13 @@ function CrashTest({ result, option, onEvidence }: {
       {affected.length > 0 && <p><b>Access threshold exceeded</b> {affected.map((cohort) => cohort.label).join(', ')}</p>}
       {missing.length > 0 && <p><b>Insufficient matched evidence</b> {missing.map((cohort) => cohort.label).join(', ')}</p>}
     </div>}
+    <details className="comparison-details crash-guardrails"><summary>Guardrails and access checks</summary>
     <div className="rail-grid">{option.guardrails.map((gate) => (
       <article key={gate.name} className={'rail ' + gate.status}>
         <h3>{gate.name}</h3><TestStatus status={gate.status} />
         <p>{gate.explanation}</p><small>{gate.threshold}</small>
       </article>
-    ))}</div>
+    ))}</div></details>
     {option.added_weekly_slots != null && <p className="subtle capacity-context">
       Modeled added scheduled capacity · {quantity(option.added_weekly_slots)} slots per week on average
     </p>}

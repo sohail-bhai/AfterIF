@@ -289,11 +289,15 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const displayButton = useRef<HTMLButtonElement>(null)
+  const viewButton = useRef<HTMLButtonElement>(null)
   const [expanded, setExpanded] = useState(false)
   const finished = result?.run_meta.mode === 'parallel' ? result : null
   const running = job?.status === 'queued' || job?.status === 'running'
-  const experiment = new URLSearchParams(location.search).get('lab') === 'campus'
-  const Playback = experiment ? CampusPlayback : ResultPlayback
+  const [canDraw] = useState(() => !!document.createElement('canvas').getContext('2d'))
+  const [classic, setClassic] = useState(() => new URLSearchParams(location.search).get('lab') === 'classic')
+  const switchedRun = useRef<string | undefined>(undefined)
+  const useCampus = canDraw && !classic
+  const Playback = useCampus ? CampusPlayback : ResultPlayback
 
   function showPresentation(next: boolean, restoreFocus = true) {
     const element = dialog.current
@@ -305,15 +309,23 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
     if (restoreFocus) displayButton.current?.focus({ preventScroll: true })
   }
 
-  const presentationAction = <button className="lab-button" type="button" ref={displayButton}
+  const presentationAction = <>
+    {canDraw && !expanded && <button className="lab-button" type="button" ref={viewButton} onClick={() => {
+      switchedRun.current = finished?.id
+      setClassic(!classic)
+      requestAnimationFrame(() => viewButton.current?.focus({ preventScroll: true }))
+    }}>{classic ? 'Campus view' : 'Classic view'}</button>}
+    <button className="lab-button" type="button" ref={displayButton}
     aria-haspopup={expanded ? undefined : 'dialog'} onClick={() => showPresentation(!expanded)}>
     {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />} {expanded ? 'Collapse lab' : 'Expand lab'}
-  </button>
+    </button>
+  </>
 
   return <dialog ref={dialog} open className="lab-presentation" aria-label={expanded ? 'Expanded Parallel Futures lab' : undefined}
     role={expanded ? undefined : 'presentation'} onCancel={(event) => { event.preventDefault(); showPresentation(false) }}>
     <section className="lab-panel" aria-label="Parallel Futures laboratory">
-      {finished ? <Playback key={finished.id} result={finished} departments={departments} active={active} autoPlay={autoPlay}
+      {finished ? <Playback key={finished.id} result={finished} departments={departments} active={active}
+        autoPlay={autoPlay && switchedRun.current !== finished.id}
         presentationAction={presentationAction} onReview={(view, planId, sourceTitle = null) => onReview(view, {
           planId, sourceTitle, closeLab: () => { if (expanded) showPresentation(false, false) },
         })} /> : <>
@@ -324,7 +336,7 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
             {presentationAction}
           </div>
         </div>
-        {experiment ? <CampusStandby departments={departments} /> : <div className="lab-scene lab-standby">
+        {useCampus ? <CampusStandby departments={departments} /> : <div className="lab-scene lab-standby">
           <Campus departments={departments} populated={false} animate={false} />
         </div>}
         <div className="lab-scene-caption">

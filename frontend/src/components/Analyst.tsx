@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react'
-import { ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, ChartNoAxesCombined, Check, GitFork, RotateCcw } from 'lucide-react'
+import { ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, ChartNoAxesCombined, GitFork, RotateCcw } from 'lucide-react'
 import { number, printDate, rupees } from '../api'
 import type { Answer, Context, Exchange, ToolStep } from '../types'
 import { ChartCard } from './Charts'
+import { FutureMark, InvestigationMap } from './InvestigationMap'
 
 type Props = {
   selected?: Exchange
@@ -26,22 +27,6 @@ type Props = {
 }
 
 const PREPARED_GOAL = 'Can we reach a median first wait of 20 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?'
-
-const TOOL_LABELS: Record<string, string> = {
-  interpret_question: 'Validated the question and scope',
-  provider_tool_selection: 'Received a structured tool request',
-  investigate_access: 'Checked referrals, delays and capacity',
-  compare_periods: 'Compared reporting windows',
-  forecast_demand: 'Evaluated the demand outlook',
-  compose_investigation: 'Assembled the answer from evidence',
-  refine_context: 'Updated the reporting scope or plan constraints',
-  inspect_comparison: 'Read the selected simulation results',
-  preview_interventions: 'Calculated the intervention preview',
-}
-
-function stepLabel(step: ToolStep) {
-  return TOOL_LABELS[step.tool] ?? 'Measured ' + step.tool.replace(/^measure_/, '').replaceAll('_', ' ')
-}
 
 export function ContextSummary({ context }: { context: Context }) {
   const { scope, constraints, target } = context
@@ -67,6 +52,7 @@ export function AnalystPanel({ selected, latestId, suggestions, scopeControls, i
   const moving = useRef<Animation | null>(null)
   const answer = selected?.answer
   const question = pendingQuestion || selected?.question
+  const steps = pendingQuestion ? progress : answer?.tool_trace ?? []
   const active = !!question
   const mode = offline ? 'demo' : answer?.provider_mode ?? providerMode
   const modeLabel = mode === 'provider' ? 'Tool-enabled analyst' : mode === 'configured' ? 'Provider ready' :
@@ -102,25 +88,18 @@ export function AnalystPanel({ selected, latestId, suggestions, scopeControls, i
     <header className="investigation-header">
       <div className="analyst-identity">
         <span className="analyst-symbol" aria-hidden="true"><GitFork size={17} strokeWidth={2.15} /></span>
-        <b>Ask AFTERIF</b><span className="analyst-mode"><i />{modeLabel}</span>
+        <b>AFTERIF</b><span className="analyst-mode"><i />{modeLabel}</span>
         {answer && <button className="text-button new-investigation" title="New conversation"
           aria-label="New conversation" onClick={onReset} disabled={loading}><RotateCcw size={15} /><span>New investigation</span></button>}
       </div>
-      <h1 id="analyst-title">{question || 'What would you like to change?'}</h1>
+      <h1 id="analyst-title">{question || 'What should change?'}</h1>
       {answer && !pendingQuestion ? <ContextSummary context={answer.context} /> : !active &&
-        <p className="welcome-copy">Investigate first-appointment access and test what could improve it.</p>}
+        <p className="welcome-copy">Investigate first-appointment access, then explore how a decision could change it.</p>}
     </header>
 
-    {pendingQuestion ? <section className="investigation-pending" aria-label="Investigation in progress" aria-busy="true">
-      <p className="pending" role="status"><span className="spinner" /> Checking the workspace…</p>
-      {progress.length > 0 ? <ul className="live-steps" aria-label="Completed checks this turn">
-        {progress.map((step, index) => <li key={index}><Check size={15} /><span>{stepLabel(step)}</span>
-          <small>{step.elapsed_ms} ms</small></li>)}</ul> :
-        <div className="loading-bars" aria-hidden="true"><i /><i /><i /></div>}
-    </section> : answer && <article className="investigation-answer" key={answer.message_id}>
-      {answer.tool_trace.length > 0 && <ul className="completed-checks" aria-label="Completed investigation steps">
-        {answer.tool_trace.slice(0, 3).map((step, index) =>
-          <li key={index}><Check size={14} />{stepLabel(step)}</li>)}</ul>}
+    {!active && <FutureMark />}
+    {(pendingQuestion || steps.length > 0) && <InvestigationMap key={question} steps={steps} pending={!!pendingQuestion} />}
+    {!pendingQuestion && answer && <article className="investigation-answer" key={answer.message_id}>
       <p className="answer-conclusion">{answer.summary}{!!answer.summary_evidence_ids?.length && <button
         className="inline-proof" aria-label="Open evidence for the answer"
         onClick={() => onEvidence(answer.summary_evidence_ids ?? [])}>Proof <ArrowUpRight size={13} /></button>}</p>
@@ -162,18 +141,15 @@ export function AnalystPanel({ selected, latestId, suggestions, scopeControls, i
         {answer.limitations.length > 0 && <details className="small-details">
           <summary>Limitations</summary><ul>{answer.limitations.map((line) => <li key={line}>{line}</li>)}</ul>
         </details>}
-        {answer.tool_trace.length > 0 && <details className="small-details"><summary>Completed data checks</summary>
-          <ul>{answer.tool_trace.map((step, index) => <li key={index}>{stepLabel(step)} · {step.elapsed_ms} ms</li>)}</ul>
-        </details>}
       </div>
     </article>}
 
-    <form className="composer" ref={form} onSubmit={(event) => void submit(event)}>
-      {error && <p className="inline-error" role="alert">{error}</p>}
-      {answer && !pendingQuestion && <div className="followups" aria-label="Suggested follow-up questions">
+    {answer && !pendingQuestion && <div className="followups" aria-label="Suggested follow-up questions">
         {answer.suggested_followups.slice(0, 2).map((suggestion) => <button type="button" key={suggestion} disabled={loading}
           className="text-button" onClick={() => void ask(suggestion)}>{suggestion}<ArrowUpRight size={14} /></button>)}
-      </div>}
+    </div>}
+    <form className="composer" ref={form} onSubmit={(event) => void submit(event)}>
+      {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="composer-box">
         <label className="sr-only" htmlFor="analyst-question">Ask an operations question</label>
         <textarea id="analyst-question" ref={inputRef} rows={1} maxLength={600}

@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { ChartNoAxesCombined, List, ReceiptText } from 'lucide-react'
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { number, printDate } from '../api'
 import type { Chart } from '../types'
@@ -23,6 +23,12 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
   const useTable = table || chart.type === 'table'
   const height = horizontal ? Math.max(180, chart.rows.length * (chart.id === 'department-waits' ? 29 : 37) + 32) : 230
   const tick = { fill: '#52655b', fontSize: 12 }
+  const firstSeries = plotSeries[0]?.key
+  const peak = isLine && firstSeries && chart.rows.length > 3 ? chart.rows.reduce<{ x: string | number; y: number } | undefined>((best, row) => {
+    const x = row[chart.x_key]
+    const y = row[firstSeries]
+    return x !== null && typeof y === 'number' && (!best || y > best.y) ? { x, y } : best
+  }, undefined) : undefined
 
   return (
     <section className="card chart-card" aria-label={chart.title} data-highlighted={highlighted || undefined}>
@@ -66,7 +72,7 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
           <div className="chart-plot" style={{ height }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               {isLine ? (
-                <AreaChart data={chart.rows} margin={{ top: 10, right: 11, bottom: 0, left: -14 }}>
+                <AreaChart data={chart.rows} margin={{ top: 20, right: 21, bottom: 0, left: -14 }}>
                   <defs>
                     <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor={COLORS[0]} stopOpacity={0.18} />
@@ -77,10 +83,12 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
                   <XAxis dataKey={chart.x_key} axisLine={false} tickLine={false} tick={tick} tickMargin={10} minTickGap={15} />
                   <YAxis axisLine={false} tickLine={false} tick={tick} tickMargin={6} tickCount={5} />
                   <Tooltip contentStyle={TOOLTIP} cursor={{ stroke: '#a9bfb0' }} />
-                  {plotSeries.map((series, index) => <Area key={series.key} type="monotone" dataKey={series.key}
+                  {plotSeries.map((series, index) => <Area key={series.key} className="timeline-series" type="monotone" dataKey={series.key}
                     name={series.label} isAnimationActive={false} strokeWidth={index === 0 ? 2.6 : 1.9}
                     strokeDasharray={index === 0 ? undefined : '5 4'} stroke={COLORS[index]}
                     fill={index === 0 ? 'url(#' + gradient + ')' : 'transparent'} activeDot={{ r: 4 }} />)}
+                  {peak && <ReferenceDot x={peak.x} y={peak.y} r={4} fill={COLORS[0]} stroke="#fff"
+                    label={{ value: number.format(peak.y), position: 'top', fill: '#3a5b4a', fontSize: 11 }} />}
                 </AreaChart>
               ) : (
                 <BarChart data={chart.rows} layout={horizontal ? 'vertical' : 'horizontal'} barGap={3}

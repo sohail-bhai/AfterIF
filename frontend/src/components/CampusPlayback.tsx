@@ -26,15 +26,16 @@ function CampusDrawing({ departments, run, time, playing, mobileWorld, onFrame }
     const node = canvas.current!
     const context = node.getContext('2d')
     if (!context) return
-    const paint = campusPainter(context, departments)
+    let paint: ReturnType<typeof campusPainter> | undefined
     let width = 0
     let height = 0
     draw.current = () => {
-      if (width && height) paint({ width, height, cursor: locate(time.current), run, mobileWorld: layout.current.mobileWorld })
+      if (width && height) paint?.({ width, height, cursor: locate(time.current), run, mobileWorld: layout.current.mobileWorld })
     }
     const observer = new ResizeObserver(([entry]) => {
       const rect = entry.contentRect
       if (!(rect.width && rect.height)) return
+      paint ??= campusPainter(context, departments)
       width = rect.width
       height = rect.height
       const dpr = Math.min(window.devicePixelRatio || 1, 1.65)
@@ -90,12 +91,14 @@ function WorldReadouts({ run, act, week }: { run: CampusRun; act: number; week: 
         <header><span>{index === 0 ? 'Reference' : qualified ? 'Qualified' : 'Intervention'}</span><h4>{plan.plan.label}</h4></header>
         <div className="campus-queue"><strong>{reading === null ? '—' : number.format(reading)}</strong>
           <span>{reading === null ? 'Queue estimate unavailable' : 'pending · ' + (week ? 'week ' + week : 'opening')}</span></div>
-        {act === 3 && <p className="campus-world-note">{changes.length ? changes.join(' · ') : 'Original capacity'}</p>}
+        {act === 3 && <p className="campus-world-note">{changes.length ? changes.join(' · ') : 'Original capacity'}
+          {index > 0 && !!plan.added_weekly_slots && ' · ' + number.format(plan.added_weekly_slots) + ' added slots per week on average'}</p>}
         {act === 5 && stress && <p className="campus-world-note" data-pressure={pendingGrew || undefined}>
           {number.format(stress.outcome.completion_rate)}% completed · {pendingGrew ? 'Queue grew since opening' :
             'Guarded target ' + number.format(stress.target_fraction * 100) + '%'}</p>}
         {note && <p className="campus-world-note campus-world-fail"><b>{note.name} check failed</b> {note.explanation}</p>}
         {qualified && <p className="campus-world-note"><Check size={13} /> Operational checks and independent validation passed.</p>}
+        {act === 6 && index > 0 && !qualified && !note && <p className="campus-world-note">Qualification was not established. See run validation.</p>}
       </article>
     })}
   </div>
@@ -204,7 +207,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
           <b>{act === LAST_ACT ? qualified ? 'A future that meets the goal.' : 'The closest modeled result.' : ACTS[act].title}</b>
           <span>{act < 2 ? 'Alderbridge University' :
             act < 4 ? 'Paired opening conditions' : act >= 5 && run.stress ? run.stress.label :
-              run.reference?.label ?? 'Reference scenario'}{act < 4 && run.opening !== null ? ' · ' + number.format(run.opening) + ' pending' : ''}</span>
+              run.reference?.label ?? 'Reference scenario'}{act >= 2 && act < 4 && run.opening !== null ? ' · ' + number.format(run.opening) + ' pending' : ''}</span>
         </div>
         {act >= 4 && <div className="campus-week"><span>Modeled week</span><b>{String(week).padStart(2, '0')}<i> / {String(run.horizon).padStart(2, '0')}</i></b></div>}
         {(act < 2 || act > 3) && <div className="campus-key" aria-label="Campus map legend">
@@ -214,7 +217,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
         {act >= 2 && run.worlds.length > 1 && <div className="campus-camera" role="group" aria-label="Focus a campus">
           {run.worlds.map(({ plan }, index) => <button key={plan.plan.id} type="button" aria-label={'View ' + plan.plan.label}
             aria-pressed={mobileWorld === index} onClick={() => setMobileWorld(index)}>{index === 0 ? 'No action' :
-              plan === chosen ? qualified ? 'Qualified plan' : 'Closest plan' : 'Alternative'}</button>)}
+              act >= 6 && plan === chosen ? qualified ? 'Qualified plan' : 'Closest plan' : 'Plan ' + index}</button>)}
         </div>}
       </div>
       <div className="campus-deck">
@@ -232,7 +235,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
           <h3 ref={title}>{chosen?.plan.label ?? 'Revisit the operating constraints'}</h3>
           {chosen && <p>{qualified ? 'Operational checks and independent validation passed.' :
             chosen.guardrails.find(({ status }) => status === 'fail')?.explanation ?? 'Review the model limits before choosing a next step.'}</p>}</div>
-        {chosen && <dl><div><dt>Projected median</dt><dd>{median != null ? number.format(median) + ' days' : 'Unavailable'}</dd>
+        {chosen && <dl><div><dt>Projected median across futures</dt><dd>{median != null ? number.format(median) + ' days' : 'Unavailable'}</dd>
           {baseline != null && <small>vs {number.format(baseline)} days with no action</small>}</div>
           <div><dt>Modeled cost</dt><dd>{rupees.format(chosen.plan.modeled_cost_inr)}</dd></div></dl>}
         <div className="verdict-actions">

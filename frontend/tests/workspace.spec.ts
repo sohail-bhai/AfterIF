@@ -15,7 +15,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
     if (!new URL(request.url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)) remoteRequests.push(request.url())
   })
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'What would you like to change?' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What should change?' })).toBeVisible()
   await expect(page.getByText('Synthetic demo data')).toBeVisible()
   await expect(page.getByText('Offline analyst')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Demand vs. first appointments' })).toHaveCount(0)

@@ -401,6 +401,8 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
         )
         reverse = Reverse(**value, evidence_ids=[receipt.id])
 
+    if deep:
+        analysis.wait()
     measurable = [(value, option) for option in candidates
                   if (value := target_value(option.outcome, target)) is not None]
     closest = min(measurable, key=lambda pair: (max(0, pair[0] - target.value), -pair[1].target_fraction,

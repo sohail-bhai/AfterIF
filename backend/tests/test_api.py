@@ -76,6 +76,24 @@ def test_bounded_queries_suppression_and_no_cross_workspace_leaks(client):
     assert client.post("/api/chat", json={"message": "a" * 24_000}).status_code == 413
 
 
+@pytest.mark.parametrize(("phrase", "policy"), [
+    ("I cannot hire anyone.", "none"),
+    ("We can’t hire any additional staff.", "none"),
+    ("We have no extra staffing.", "none"),
+    ("I cannot hire any permanent staff.", "no_permanent"),
+    ("We can't hire anyone permanently.", "no_permanent"),
+])
+def test_staffing_restriction_followup_keeps_the_target_and_budget(client, phrase, policy):
+    goal = question(client, "Can we reach a median first wait of 20 days in 8 weeks with a budget of INR 200,000?")
+    answer = question(client, phrase, goal["conversation_id"], offline=True)
+    assert answer["context"]["target"] == goal["context"]["target"]
+    assert answer["context"]["constraints"]["budget_inr"] == 200_000
+    assert answer["context"]["constraints"]["hiring_policy"] == policy
+    preview = client.get("/api/simulations/results/" + answer["preview_result_id"]).json()
+    assert preview["candidates"]
+    assert any(item["plan"]["temporary_staff"] for item in preview["candidates"]) == (policy == "no_permanent")
+
+
 @pytest.mark.parametrize("failure", ["timeout", "invalid"])
 def test_optional_provider_falls_back(tmp_path, monkeypatch, failure):
     from app import planner
@@ -114,6 +132,11 @@ def test_parallel_job_cache_results_and_idempotent_local_approval(client):
     assert status["processed"] == status["total_planned"] == 158
     result = client.get("/api/simulations/results/" + status["result_id"]).json()
     assert result["qualifying_plan_id"]
+    historical = next(item for item in result["evidence"] if item["metric_id"] == "first_wait")
+    assert historical["data_kind"] == "synthetic_observed"
+    assert historical["scope"] == overview["scope"]
+    assert historical["value"]["median_days"] == overview["metrics"][0]["value"] == 21
+    assert client.get("/api/evidence/" + historical["id"]).json() == historical
     cached = client.post("/api/simulations/jobs", json=payload).json()
     assert cached["cache_hit"] is True
     assert cached["result_id"] == status["result_id"]

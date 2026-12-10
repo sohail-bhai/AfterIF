@@ -27,6 +27,8 @@ Chat's provider path selects from the typed tool schemas in backend/app/investig
 
 Sending offline as true runs the local tools directly, even with an optional provider configured. The lab's playback runs in the browser against completed simulation responses. The job state and run counts come from the existing simulation API.
 
+New Parallel Futures results also include a synthetic observed first-wait receipt for the comparison's historical reporting scope. Its median uses completed first appointments within that reporting period. The projected medians are averages of each future's final-period median.
+
 ## Requests
 
 ~~~json

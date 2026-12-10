@@ -153,8 +153,17 @@ def update_decision(text: str, context: Context) -> None:
         raise Clarification("I found two budget limits in the question. Which limit should the comparison use?")
     if budgets:
         supplied["budget_inr"] = budgets.pop()
-    no_permanent = re.search(r"\b(?:no|without|exclude)\s+permanent (?:hir\w*|recruit\w*|positions?)\b", text)
-    no_hiring = re.search(r"\b(?:no|without)\s+(?:new |any |temporary )?(?:hir\w*|recruit\w*|new staff)\b", text)
+    cannot_hire = r"\b(?:cannot|can not|can['’]t) (?:hire|recruit) "
+    hires = r"(?:anyone|anybody|(?:any )?(?:(?:new|more|additional|extra|temporary) )?(?:staff|employees?|counsellors?))"
+    no_permanent = re.search(
+        r"\b(?:no|without|exclude)\s+permanent (?:hir\w*|recruit\w*|positions?)\b"
+        rf"|{cannot_hire}(?:(?:any )?permanent (?:staff|employees?|counsellors?)|{hires} permanently)\b", text,
+    )
+    no_hiring = re.search(
+        r"\b(?:no|without)\s+(?:new |any |temporary )?(?:hir\w*|recruit\w*|new staff)\b"
+        r"|\b(?:no|without) (?:new|additional|extra) staff(?:ing)?\b"
+        rf"|{cannot_hire}{hires}\b(?! permanently\b)", text,
+    )
     allow_hiring = re.search(r"\b(?:allow|permit|include)\s+(?:temporary|contract|permanent)\s+(?:staff\w*|hir\w*|recruit\w*)", text)
     if (no_hiring and allow_hiring) or (no_permanent and allow_hiring and "permanent" in allow_hiring[0]):
         raise Clarification("Should the comparison allow temporary staffing, or exclude hiring altogether?")

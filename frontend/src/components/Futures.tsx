@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
-import { ArrowUpRight, Check, ChevronRight, CircleMinus, FlaskConical, GitFork, Play, ReceiptText, Shield, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, Check, ChevronRight, CircleMinus, GitFork, Play, ReceiptText, Shield, X } from 'lucide-react'
 import { api, number, printDate, rupees } from '../api'
 import { FutureTrajectory } from './FutureTrajectory'
 import { TailComparison } from './TailComparison'
+import { DecisionBrief } from './DecisionBrief'
+import { LabPlayback, preferredPlan } from './LabPlayback'
 import type {
-  Context, DecisionObjective, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Simulation,
+  Context, DecisionObjective, Department, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Scope, Simulation,
 } from '../types'
 
 const METRICS: Record<GoalMetric, { label: string; unit: string }> = {
@@ -17,7 +19,7 @@ const SCENARIOS: Record<ScenarioName, string> = {
   normal: 'Normal conditions', high_demand: 'Demand +20%', exams: 'Exam-period spike',
   staff_shortage: 'Two staff unavailable', combined: 'Combined demand and staffing shock', custom: 'Custom stress',
 }
-const DEFAULT_SCENARIOS = (Object.keys(SCENARIOS) as ScenarioName[]).filter((item) => item !== 'custom')
+const DEFAULT_SCENARIOS: ScenarioName[] = ['normal', 'high_demand']
 const OBJECTIVES: Record<DecisionObjective, string> = {
   robust: 'Most resilient',
   minimum_cost: 'Lowest qualifying cost',
@@ -25,7 +27,8 @@ const OBJECTIVES: Record<DecisionObjective, string> = {
   least_added_capacity: 'Fewest added weekly slots',
 }
 const ACTIVE = ['queued', 'running']
-const SAVED_JOB = 'afterif-comparison-job'
+export const SAVED_JOB = 'afterif-comparison-job'
+export const SAVED_SUBMISSION = 'afterif-comparison-input'
 
 type Inputs = {
   metric: GoalMetric
@@ -50,7 +53,7 @@ type Inputs = {
 function inputsFrom(context: Context | undefined, seed: number): Inputs {
   return {
     metric: context?.target?.metric ?? 'median_first_wait_days',
-    value: String(context?.target?.value ?? 21),
+    value: String(context?.target?.value ?? 25),
     weeks: String(context?.target?.horizon_weeks ?? 8),
     budget: String(context?.constraints.budget_inr ?? 200000),
     hiring: context?.constraints.hiring_policy ?? 'no_permanent',
@@ -77,56 +80,142 @@ function spec(name: ScenarioName, form: Inputs): Scenario {
   }
 }
 
+type RunMode = 'preview' | 'parallel'
+type Submission = { id: string; context: string; form: Inputs; key: string }
+
+function payloadFor(form: Inputs, scope: Scope, version: string, mode: RunMode) {
+  return {
+    target: { metric: form.metric, value: Number(form.value), horizon_weeks: Number(form.weeks) },
+    scope,
+    constraints: {
+      budget_inr: form.budget ? Number(form.budget) : null,
+      hiring_policy: form.hiring, max_lead_weeks: form.lead ? Number(form.lead) : null,
+      max_overtime_hours: form.overtime ? Number(form.overtime) : null,
+      max_temporary_staff: form.maxStaff ? Number(form.maxStaff) : null,
+    },
+    scenario: spec(form.scenario, form),
+    objective: form.objective,
+    baseline_version: version,
+    seed: Number(form.seed),
+    ...(mode === 'parallel' ? {
+      scenario_set: form.deepScenarios.map((name) => spec(name, form)),
+      samples_per_plan: Number(form.samples),
+      search_depth: form.searchDepth,
+      max_candidates: form.maxCandidates ? Number(form.maxCandidates) : null,
+    } : {}),
+  }
+}
+
 const quantity = (value: number | null, unit = '') => value === null ? '—' : number.format(value) + unit
 const displayError = (error: unknown) => error instanceof Error ? error.message : 'The local calculation is unavailable.'
 export const goalText = (goal: Goal) => METRICS[goal.metric].label + ' ≤ ' + number.format(goal.value) + ' ' + METRICS[goal.metric].unit
 
 type FuturesProps = {
   overview: Overview
+  departments: Department[]
+  active: boolean
   context?: Context
   chatResultId?: string | null
   onEvidence: (ids: string[]) => void
   onDraft: (result: Simulation, plan: PlanResult) => void
   onDiscuss: (result: Simulation) => void
+  onBusyChange: (busy: boolean) => void
 }
 
-export function Futures({ overview, context, chatResultId, onEvidence, onDraft, onDiscuss }: FuturesProps) {
+export function Futures({ overview, departments, active, context, chatResultId, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
   const [form, setForm] = useState<Inputs>(() => inputsFrom(context, overview.dataset.seed))
   const [result, setResult] = useState<Simulation | null>(null)
-  const [stale, setStale] = useState(false)
+  const [resultKey, setResultKey] = useState<string | null>(null)
   const [job, setJob] = useState<Job | null>(null)
   const [busy, setBusy] = useState(false)
   const [cancelPending, setCancelPending] = useState(false)
   const [selected, setSelected] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [reviewView, setReviewView] = useState<'brief' | 'crash'>('brief')
+  const [playback, setPlayback] = useState<string | null>(null)
   const scope = context?.scope ?? overview.scope
+  const version = overview.dataset.version
+  const contextKey = JSON.stringify([context ?? null, scope, version])
+  const previousContext = useRef(contextKey)
+  const submission = useRef<Submission | null>(null)
+  const initiatedJob = useRef<string | null>(null)
+  const appliedChat = useRef<string | null>(null)
+  const runRevision = useRef(0)
+  const reportRef = useRef<HTMLDivElement>(null)
+  const labRef = useRef<HTMLDivElement>(null)
   const running = !!job && ACTIVE.includes(job.status)
   const disabled = busy || running
   const activeId = job?.id
   const jobStatus = job?.status
+  const stale = result && resultKey !== JSON.stringify(payloadFor(form, scope, version, result.run_meta.mode))
+
+  useEffect(() => { onBusyChange(disabled) }, [disabled, onBusyChange])
 
   useEffect(() => {
     const previous = sessionStorage.getItem(SAVED_JOB)
     if (previous) {
-      api<Job>('/simulations/jobs/' + previous).then(setJob).catch(() => sessionStorage.removeItem(SAVED_JOB))
+      try {
+        const stored = JSON.parse(sessionStorage.getItem(SAVED_SUBMISSION) ?? 'null') as Submission | null
+        if (stored?.id === previous) {
+          submission.current = stored
+          if (stored.context === previousContext.current) setForm(stored.form)
+        }
+      } catch {
+        sessionStorage.removeItem(SAVED_SUBMISSION)
+      }
+      const revision = runRevision.current
+      api<Job>('/simulations/jobs/' + previous).then((saved) => {
+        if (revision === runRevision.current) setJob(saved)
+      }).catch(() => {
+        sessionStorage.removeItem(SAVED_JOB)
+        sessionStorage.removeItem(SAVED_SUBMISSION)
+      })
     }
   }, [])
 
   useEffect(() => {
-    let active = true
-    setForm(inputsFrom(context, overview.dataset.seed))
-    setStale(true)
-    if (chatResultId) {
-      api<Simulation>('/simulations/results/' + chatResultId).then((saved) => {
-        if (active) {
-          setResult(saved)
-          setSelected(saved.candidates[0]?.plan.id ?? null)
-          setStale(false)
-        }
-      }).catch((failure: unknown) => { if (active) setError(displayError(failure)) })
+    if (previousContext.current === contextKey) return
+    previousContext.current = contextKey
+    if (submission.current?.context === contextKey) {
+      setForm(submission.current.form)
+      return
     }
-    return () => { active = false }
-  }, [context, chatResultId, overview.dataset.seed, overview.scope])
+    const next = inputsFrom(context, overview.dataset.seed)
+    setForm((old) => ({
+      ...next, searchDepth: old.searchDepth, samples: old.samples, seed: old.seed, maxCandidates: old.maxCandidates,
+      deepScenarios: next.scenario !== 'normal'
+        ? Array.from(new Set([...old.deepScenarios, next.scenario])) : old.deepScenarios,
+    }))
+  }, [context, contextKey, overview.dataset.seed])
+
+  useEffect(() => {
+    if (!active || !chatResultId || appliedChat.current === chatResultId || running || busy) return
+    if (chatResultId === result?.id || (result?.run_meta.mode === 'parallel' && submission.current?.context === contextKey)) {
+      appliedChat.current = chatResultId
+      return
+    }
+    const controller = new AbortController()
+    const revision = runRevision.current
+    api<Simulation>('/simulations/results/' + chatResultId, { signal: controller.signal }).then((saved) => {
+      if (controller.signal.aborted || revision !== runRevision.current) return
+      const savedContext = saved.planning_context ?? context
+      const actual = inputsFrom(savedContext, saved.run_meta.seed)
+      if (saved.run_meta.mode === 'parallel') {
+        actual.deepScenarios = saved.baseline.scenarios.map((item) => item.name)
+        actual.samples = String(saved.baseline.scenarios[0]?.samples ?? 4)
+        actual.searchDepth = saved.run_meta.search_depth === 'deep' ? 'deep' : 'standard'
+      }
+      appliedChat.current = chatResultId
+      initiatedJob.current = null
+      setResult(saved)
+      setPlayback(null)
+      setSelected(preferredPlan(saved)?.plan.id ?? null)
+      setResultKey(savedContext
+        ? JSON.stringify(payloadFor(actual, savedContext.scope, savedContext.baseline_version, saved.run_meta.mode))
+        : null)
+    }).catch((failure: unknown) => { if (!controller.signal.aborted) setError(displayError(failure)) })
+    return () => controller.abort()
+  }, [active, busy, chatResultId, context, contextKey, result?.id, result?.run_meta.mode, running])
 
   useEffect(() => {
     if (!activeId || !jobStatus || !ACTIVE.includes(jobStatus)) return
@@ -159,18 +248,21 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
   useEffect(() => {
     if (!resultId) return
     let active = true
+    const revision = runRevision.current
     api<Simulation>('/simulations/results/' + resultId).then((saved) => {
-      if (active) {
+      if (active && revision === runRevision.current && (appliedChat.current == null || initiatedJob.current === activeId)) {
+        const matching = submission.current
         setResult(saved)
-        setSelected(saved.qualifying_plan_id ?? saved.candidates[0]?.plan.id ?? null)
+        setSelected(preferredPlan(saved)?.plan.id ?? null)
+        setResultKey(matching && matching.id === activeId ? matching.key : null)
+        setPlayback(initiatedJob.current === activeId ? saved.id : null)
       }
     }).catch((failure: unknown) => { if (active) setError(displayError(failure)) })
     return () => { active = false }
-  }, [resultId])
+  }, [activeId, resultId])
 
   function update<K extends keyof Inputs>(key: K, value: Inputs[K]) {
     setForm((old) => ({ ...old, [key]: value }))
-    setStale(true)
   }
 
   async function run(mode: 'preview' | 'parallel', values = form) {
@@ -183,41 +275,34 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
     }
     setBusy(true)
     setCancelPending(false)
-    const payload = {
-      target: { metric: values.metric, value: Number(values.value), horizon_weeks: Number(values.weeks) },
-      scope,
-      constraints: {
-        budget_inr: values.budget ? Number(values.budget) : null,
-        hiring_policy: values.hiring, max_lead_weeks: values.lead ? Number(values.lead) : null,
-        max_overtime_hours: values.overtime ? Number(values.overtime) : null,
-        max_temporary_staff: values.maxStaff ? Number(values.maxStaff) : null,
-      },
-      scenario: spec(values.scenario, values),
-      objective: values.objective,
-      baseline_version: overview.dataset.version,
-      seed: Number(values.seed),
-    }
+    setReviewView('brief')
+    appliedChat.current = chatResultId ?? null
+    runRevision.current += 1
+    const payload = payloadFor(values, scope, version, mode)
+    const key = JSON.stringify(payload)
     try {
       if (mode === 'preview') {
-        const data = await api<Simulation>('/simulations/preview', { method: 'POST', body: JSON.stringify(payload) })
+        const data = await api<Simulation>('/simulations/preview', { method: 'POST', body: key })
         setResult(data)
-        setSelected(data.candidates[0]?.plan.id ?? null)
+        setSelected(preferredPlan(data)?.plan.id ?? null)
+        setResultKey(key)
+        setPlayback(null)
         setJob(null)
         sessionStorage.removeItem(SAVED_JOB)
+        sessionStorage.removeItem(SAVED_SUBMISSION)
       } else {
-        const queued = await api<Job>('/simulations/jobs', {
-          method: 'POST', body: JSON.stringify({
-            ...payload, scenario_set: values.deepScenarios.map((name) => spec(name, values)),
-            samples_per_plan: Number(values.samples),
-            search_depth: values.searchDepth,
-            max_candidates: values.maxCandidates ? Number(values.maxCandidates) : null,
-          }),
-        })
+        const queued = await api<Job>('/simulations/jobs', { method: 'POST', body: key })
+        const submitted = { id: queued.id, context: contextKey, form: values, key }
+        submission.current = submitted
+        initiatedJob.current = queued.id
         setResult(null)
         setJob(queued)
         sessionStorage.setItem(SAVED_JOB, queued.id)
+        sessionStorage.setItem(SAVED_SUBMISSION, JSON.stringify(submitted))
+        if (window.matchMedia('(max-width: 900px)').matches) {
+          labRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' })
+        }
       }
-      setStale(false)
     } catch (failure) {
       setError(displayError(failure))
     } finally {
@@ -240,20 +325,28 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
     const next: Inputs = { ...form, scenario: 'custom', shockDemand: '20', shockStaff: '2',
       deepScenarios: Array.from(new Set([...form.deepScenarios, 'custom'])) as ScenarioName[] }
     setForm(next)
-    setStale(true)
     void run('preview', next)
+  }
+
+  function showReport(view: 'brief' | 'crash') {
+    setReviewView(view)
+    requestAnimationFrame(() => {
+      reportRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })
+      reportRef.current?.focus({ preventScroll: true })
+    })
   }
 
   const choice = result?.candidates.find((option) => option.plan.id === selected)
   return (
     <div className="futures">
+      <div className="lab-layout">
       <section className="card plan-controls">
-        <div className="card-top"><div><h2>Goal and constraints</h2><p className="subtle">
-          Baseline {printDate(scope.period.start)}–{printDate(scope.period.end, true)}
+        <div className="plan-header"><h2>Define the outcome</h2><p className="subtle">
+          {printDate(scope.period.start)}–{printDate(scope.period.end, true)} baseline
           {scope.excluded_department_ids.length ? ' · Excluding ' + scope.excluded_department_ids.join(', ') : ''}
           {scope.department_ids.length ? ' · ' + scope.department_ids.join(', ') : ''}
-        </p></div><span className="pill"><FlaskConical size={13} /> Modeled outcomes</span></div>
-        <form onSubmit={(event) => { event.preventDefault(); void run('preview') }}>
+        </p></div>
+        <form onSubmit={(event) => { event.preventDefault(); void run('parallel') }}>
           <fieldset disabled={disabled} className="control-fieldset">
             <div className="control-grid">
               <label>Target metric<select value={form.metric} onChange={(event) => update('metric', event.target.value as GoalMetric)}>
@@ -269,12 +362,19 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
                 <option value="no_permanent">No permanent hiring</option><option value="none">No hiring at all</option>
                 <option value="any">Allow catalogue staffing</option>
               </select></label>
-              <label>Ranking objective<select value={form.objective} onChange={(event) => update('objective', event.target.value as DecisionObjective)}>
-                {Object.entries(OBJECTIVES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-              </select></label>
+            </div>
+            <div className="selected-scenarios"><Shield size={15} />
+              <span>{form.deepScenarios.length > 0 ? form.deepScenarios.map((name) => SCENARIOS[name]).join(' · ') : 'Choose a scenario in advanced settings'}</span>
+            </div>
+            <div className="plan-actions">
+              <button className="button primary explore-button" type="submit"><GitFork size={17} /> Explore Futures <ArrowRight size={17} /></button>
+              <button className="button secondary" type="button" onClick={() => void run('preview')}><Play size={15} /> Quick preview</button>
+              {result && <button className="button secondary break-button" type="button" onClick={breakDecision}>
+                <Shield size={16} /> Break my decision
+              </button>}
             </div>
             <details className="plan-settings">
-              <summary>Parallel Futures settings</summary>
+              <summary>Advanced settings</summary>
               <div className="scenarios" aria-label="Parallel Futures scenarios">
                 {Object.entries(SCENARIOS).map(([key, label]) => {
                   const scenario = key as ScenarioName
@@ -288,7 +388,6 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
                 <label>Search depth<select value={form.searchDepth} onChange={(event) => {
                   const searchDepth = event.target.value as Inputs['searchDepth']
                   setForm((old) => ({ ...old, searchDepth, maxCandidates: '', samples: searchDepth === 'standard' && Number(old.samples) > 12 ? '12' : old.samples }))
-                  setStale(true)
                 }}><option value="standard">Standard</option><option value="deep">Deep</option></select></label>
                 <label>Samples per scenario<input type="number" min="2" max={form.searchDepth === 'deep' ? 16 : 12} value={form.samples}
                   onChange={(event) => update('samples', event.target.value)} /></label>
@@ -300,6 +399,9 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
                   value={form.overtime} onChange={(event) => update('overtime', event.target.value)} /></label>
                 <label>Temporary staffing cap<input type="number" min="0" max="20" placeholder="Optional"
                   value={form.maxStaff} onChange={(event) => update('maxStaff', event.target.value)} /></label>
+                <label>Ranking objective<select value={form.objective} onChange={(event) => update('objective', event.target.value as DecisionObjective)}>
+                  {Object.entries(OBJECTIVES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select></label>
                 <label>Preview scenario<select value={form.scenario} onChange={(event) => update('scenario', event.target.value as ScenarioName)}>
                   {Object.entries(SCENARIOS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
                 </select></label>
@@ -313,13 +415,6 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
               <label>Custom staff unavailable<input type="number" min="0" max="5" value={form.shockStaff}
                 onChange={(event) => update('shockStaff', event.target.value)} /></label>
             </div>}
-            <div className="plan-actions">
-              <button className="button secondary" type="submit"><Play size={15} /> Quick preview</button>
-              <button className="button primary" type="button" onClick={() => void run('parallel')}><GitFork size={16} /> Run Parallel Futures</button>
-              {result && <button className="button secondary break-button" type="button" onClick={breakDecision}>
-                <Shield size={16} /> Break my decision
-              </button>}
-            </div>
           </fieldset>
         </form>
         {error && <p className="inline-error plan-notice" role="alert">{error}</p>}
@@ -337,9 +432,28 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
           {job.error && <p className="inline-error">{job.error}</p>}
         </div>}
       </section>
-      {result && <FutureTrajectory result={result} selected={choice} onEvidence={onEvidence} />}
-      {result && <Comparison result={result} stale={stale} choice={choice} onSelect={setSelected}
-        onEvidence={onEvidence} onDraft={onDraft} onDiscuss={onDiscuss} disabled={disabled} />}
+      <div ref={labRef}>
+        <LabPlayback departments={departments} result={result} job={job} busy={busy} autoPlay={active && !!result && playback === result.id}
+          onCrashTest={() => showReport('crash')} onBrief={() => showReport('brief')} />
+      </div>
+      </div>
+      {result && <div className="review-workspace" ref={reportRef} tabIndex={-1} aria-label="Review simulation results">
+        {stale && <p className="plan-callout warning" role="status">These results use earlier inputs. Explore Futures again to apply your changes.</p>}
+        <div className="review-switch" role="group" aria-label="Result views">
+          {choice && <button type="button" aria-pressed={reviewView === 'crash'} onClick={() => setReviewView('crash')}><Shield size={16} /> CrashTest</button>}
+          <button type="button" aria-pressed={reviewView === 'brief' || !choice} onClick={() => setReviewView('brief')}><Check size={16} /> Decision brief</button>
+        </div>
+        {reviewView === 'crash' && choice ? <CrashTest result={result} option={choice} onEvidence={onEvidence} /> :
+          <DecisionBrief result={result} option={choice} disabled={disabled || !!stale} onEvidence={onEvidence}
+            onDraft={(option) => onDraft(result, option)} onDiscuss={() => onDiscuss(result)} />}
+        <details className="card technical-results">
+          <summary>Technical results</summary>
+          <div>
+            <FutureTrajectory result={result} selected={choice} onEvidence={onEvidence} />
+            <Comparison result={result} choice={choice} onSelect={(id) => { setSelected(id); showReport('crash') }} onEvidence={onEvidence} />
+          </div>
+        </details>
+      </div>}
     </div>
   )
 }
@@ -347,15 +461,11 @@ export function Futures({ overview, context, chatResultId, onEvidence, onDraft, 
 type ComparisonProps = {
   result: Simulation
   choice: PlanResult | undefined
-  stale: boolean
-  disabled: boolean
   onSelect: (id: string) => void
   onEvidence: (ids: string[]) => void
-  onDraft: (result: Simulation, plan: PlanResult) => void
-  onDiscuss: (result: Simulation) => void
 }
 
-function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onDraft, onDiscuss }: ComparisonProps) {
+function Comparison({ result, choice, onSelect, onEvidence }: ComparisonProps) {
   const [all, setAll] = useState(false)
   const run = result.run_meta
   const top = result.candidates[0]
@@ -373,14 +483,12 @@ function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onD
     const previous = best?.outcome[field]
     return previous == null || value < previous ? item : best
   }, undefined)
-  return <>
-    <section className="card comparison">
+  return <section className="card comparison">
       <div className="card-top">
         <div><h2>Intervention comparison</h2><p className="subtle">{goalText(result.target)} · {result.target.horizon_weeks} weeks ·
           {' '}{printDate(result.projected_start)}–{printDate(result.projected_end, true)}</p></div>
         <span className="pill">{run.mode === 'preview' ? 'Quick preview' : run.search_depth === 'deep' ? 'Deep search' : 'Standard search'}</span>
       </div>
-      {stale && <p className="plan-callout warning" role="status">These results use earlier inputs. Run a new comparison to apply your changes.</p>}
       <p className="plan-callout">
         {qualifying ? <><Check size={16} /><span><b>{qualifying.plan.label}</b> passed the operational gates and independent seed check.</span></> :
           <><CircleMinus size={16} /><span>{top ? (run.mode === 'preview' ?
@@ -441,13 +549,7 @@ function Comparison({ result, choice, stale, disabled, onSelect, onEvidence, onD
         <ul>{result.assumptions.map((item) => <li key={item}>{item}</li>)}</ul>
         <code>{run.model_version} · {run.dataset_version} · {run.input_hash}</code>
       </details>
-      <button className="button secondary discuss-button" onClick={() => onDiscuss(result)} disabled={disabled}>
-        Ask about this comparison <ArrowUpRight size={15} />
-      </button>
     </section>
-    {choice && <CrashTest result={result} option={choice} onEvidence={onEvidence}
-      onDraft={() => onDraft(result, choice)} disabled={disabled || stale} />}
-  </>
 }
 
 export function TestStatus({ status }: { status: 'pass' | 'fail' | 'not_assessed' }) {
@@ -466,14 +568,21 @@ const TAIL_ROWS: { key: keyof Outcome; label: string; unit: string }[] = [
   { key: 'utilization_pct', label: 'Shared slot utilization', unit: '%' },
 ]
 
-function CrashTest({ result, option, onEvidence, onDraft, disabled }: {
-  result: Simulation; option: PlanResult; onEvidence: (ids: string[]) => void; onDraft: () => void; disabled: boolean
+function CrashTest({ result, option, onEvidence }: {
+  result: Simulation; option: PlanResult; onEvidence: (ids: string[]) => void
 }) {
   const [low, high] = option.final_median_band
-  return <section className="card comparison crash">
+  const affected = option.cohorts.filter((cohort) => cohort.status === 'fail')
+  const missing = option.cohorts.filter((cohort) => cohort.status === 'not_assessed')
+  return <section className="card comparison crash" aria-label="CrashTest results">
     <div className="card-top"><div><h2>CrashTest</h2><p className="subtle">{option.plan.label}</p></div>
       <button className="text-button chart-proof" onClick={() => onEvidence(option.evidence_ids)}><ReceiptText size={16} /> Proof</button>
     </div>
+    <TailComparison result={result} option={option} onEvidence={onEvidence} />
+    {(affected.length > 0 || missing.length > 0) && <div className="cohort-alerts">
+      {affected.length > 0 && <p><b>Access threshold exceeded</b> {affected.map((cohort) => cohort.label).join(', ')}</p>}
+      {missing.length > 0 && <p><b>Insufficient matched evidence</b> {missing.map((cohort) => cohort.label).join(', ')}</p>}
+    </div>}
     <div className="rail-grid">{option.guardrails.map((gate) => (
       <article key={gate.name} className={'rail ' + gate.status}>
         <h3>{gate.name}</h3><TestStatus status={gate.status} />
@@ -483,7 +592,6 @@ function CrashTest({ result, option, onEvidence, onDraft, disabled }: {
     {option.added_weekly_slots != null && <p className="subtle capacity-context">
       Modeled added scheduled capacity · {quantity(option.added_weekly_slots)} slots per week on average
     </p>}
-    <TailComparison result={result} option={option} onEvidence={onEvidence} />
     <div className="crash-grid">
       <section>
         <h3>Waits and access across the horizon</h3>
@@ -514,8 +622,5 @@ function CrashTest({ result, option, onEvidence, onDraft, disabled }: {
         <td>{quantity(item.largest_completion_drop_pp, ' pp')}</td><td>{quantity(item.largest_overdue_increase_pp, ' pp')}</td>
       </tr>)}</tbody></table></div>
     </details>
-    <div className="crash-footer"><button className="button secondary" onClick={onDraft} disabled={disabled}>Draft action plan<ArrowUpRight size={15} /></button>
-      <span className="subtle">{option.eligible ? 'Eligible for local approval' : 'Review draft · approval gates pending'}</span>
-    </div>
   </section>
 }

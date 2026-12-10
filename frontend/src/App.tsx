@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, ArrowDownRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
-  CircleHelp, ClipboardCheck, Clock3, Database, FlaskConical, GitFork, History, LayoutGrid, MessageSquare,
-  ReceiptText, Search, SlidersHorizontal, UsersRound,
+  ClipboardCheck, Clock3, Database, FlaskConical, GitFork, History, LayoutGrid, MessageSquare,
+  ReceiptText, Search, Settings2, UsersRound,
 } from 'lucide-react'
 import { api, number, printDate } from './api'
 import { AnalystPanel } from './components/Analyst'
 import { ChartCard } from './components/Charts'
 import { Decisions, DraftDrawer } from './components/Decisions'
+import { DemoControls } from './components/DemoControls'
 import { EvidenceDrawer, getEvidence } from './components/Evidence'
-import { Futures } from './components/Futures'
+import { Futures, SAVED_JOB, SAVED_SUBMISSION } from './components/Futures'
 import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
 
 type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'methods'
@@ -26,6 +27,7 @@ const TITLES: Record<Page, string> = {
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
 const ANCHOR_ICONS = [ChartNoAxesCombined, GitFork, Clock3]
 const CHAT_KEY = 'afterif-conversation'
+const OFFLINE_KEY = 'afterif-offline-analyst'
 
 function App() {
   const [page, setPage] = useState<Page>('overview')
@@ -49,6 +51,11 @@ function App() {
   const [evidence, setEvidence] = useState<Evidence[] | null>(null)
   const [draft, setDraft] = useState<{ result: Simulation; plan: PlanResult } | null>(null)
   const [highlight, setHighlight] = useState<string | null>(null)
+  const [offline, setOffline] = useState(() => sessionStorage.getItem(OFFLINE_KEY) === 'true')
+  const [demoOpen, setDemoOpen] = useState(false)
+  const [resetBusy, setResetBusy] = useState(false)
+  const [resetError, setResetError] = useState('')
+  const [simulationBusy, setSimulationBusy] = useState(false)
   const composer = useRef<HTMLTextAreaElement>(null)
   const latest = exchanges.at(-1)?.answer
   const selected = exchanges.find(({ answer }) => answer.message_id === selectedMessageId)?.answer ?? latest
@@ -140,7 +147,7 @@ function App() {
       const answer = await api<Answer>('/chat', {
         method: 'POST', body: JSON.stringify({
           conversation_id: chatId, message: question, context_patch: scope ? { scope } : undefined,
-          simulation_result_id: simulationId, trace_id: run,
+          simulation_result_id: simulationId, trace_id: run, offline,
         }),
       })
       setChatId(answer.conversation_id)
@@ -168,10 +175,25 @@ function App() {
     composer.current?.focus()
   }
 
+  async function resetDemo() {
+    if (busy || simulationBusy || resetBusy) return
+    setResetBusy(true)
+    setResetError('')
+    try {
+      await api('/workspace/reset', { method: 'POST', body: '{}' })
+      for (const key of [CHAT_KEY, SAVED_JOB, SAVED_SUBMISSION]) sessionStorage.removeItem(key)
+      window.location.assign('/')
+    } catch (error) {
+      setResetError(error instanceof Error ? error.message : 'The demo session could not be reset.')
+      setResetBusy(false)
+    }
+  }
+
   const analyst = overview && metadata && <AnalystPanel exchanges={exchanges} suggestions={metadata.supported_questions}
     inputRef={composer} onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
     onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning') }}
-    onReset={resetConversation} loading={busy || snapshotPending} error={chatError} providerMode={health?.provider_mode ?? 'demo'} />
+    onReset={resetConversation} loading={busy || snapshotPending} error={chatError}
+    offline={offline} providerMode={health?.provider_mode ?? 'demo'} />
 
   return (
     <div className="shell">
@@ -202,49 +224,61 @@ function App() {
         <header className="topbar">
           <div className="breadcrumbs"><span>Team 74</span><ChevronRight size={14} /><span>{TITLES[page]}</span></div>
           <div className="top-indicators"><span className="pill demo-pill"><FlaskConical size={14} />Synthetic demo data</span>
-            <button className="icon-button help" aria-label="Open data and methodology" onClick={() => showPage('methods')}>
-              <CircleHelp size={19} />
+            <button className="icon-button demo-settings" aria-label="Demo controls" title="Demo controls"
+              onClick={() => { setResetError(''); setDemoOpen(true) }}>
+              <Settings2 size={19} />
             </button>
           </div>
         </header>
         <div className="page">
-          <div className="page-intro">
+          {page !== 'overview' && <div className={'page-intro' + (page === 'planning' ? ' lab-page-intro' : '')}>
             <div>
               <h1>{TITLES[page]}</h1>
-              <p>{page === 'overview' ? 'Investigate first-appointment access at Alderbridge University.' :
-                page === 'planning' ? 'Compare plans and test them under the same future conditions.' :
+              <p>{page === 'planning' ? 'Start with one university. Explore what changes under different interventions.' :
                 page === 'decisions' ? 'Review proposed actions and local approvals.' :
                 page === 'history' ? 'Evidence and context from your current investigation.' :
                 'Sources, definitions, and assumptions for the synthetic workspace.'}</p>
             </div>
-            {page === 'overview' && <div className="intro-actions">
-              <label className="select-wrap"><CalendarDays size={16} /><span className="sr-only">Reporting window</span>
-                <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
-                  setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
-                }}>
-                  {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
-                </select><ChevronDown size={14} className="select-chevron" />
-              </label>
-              <button className="button primary" onClick={() => composer.current?.focus()} disabled={!overview}>
-                <MessageSquare size={16} /> Ask analyst
-              </button>
-            </div>}
-          </div>
+          </div>}
+          {page === 'overview' && !overview && <div className="page-intro"><h1>Wellbeing intelligence</h1></div>}
           {pageError && <div className="error-banner" role="alert">{pageError}
             <button className="text-button" onClick={() => { setPageError(''); setRetry((value) => value + 1) }}>Retry</button>
           </div>}
           {!overview && !pageError && <p className="loading" role="status"><span className="spinner" /> Loading the synthetic workspace…</p>}
           {page === 'overview' && overview && <>
-            <section className="scenario" aria-label="Competition challenge scenario">
-              <div className="scenario-title"><span className="scenario-emblem"><SlidersHorizontal size={19} /></span>
-                <div><b>Challenge scenario</b><small>ServiceNow · Track 05</small></div>
+            <section className="story-hero" aria-label="Competition challenge scenario">
+              <div className="story-title">
+                <p className="story-tag"><span /> Alderbridge University</p>
+                <h1>Wellbeing intelligence</h1>
+                <p>Find what’s holding up first appointments.</p>
               </div>
-              {overview.scenario_anchors.map((item, index) => {
-                const Icon = ANCHOR_ICONS[index] ?? Clock3
-                return <div className="anchor" key={item.label}><Icon size={18} />
-                  <div><strong>{item.value}</strong><small>{item.label}</small></div></div>
-              })}
+              <div className="story-evidence">
+                <p>Challenge scenario <span>ServiceNow · Track 05</span></p>
+                <div className="story-stats">
+                  {overview.scenario_anchors.map((item, index) => {
+                    const Icon = ANCHOR_ICONS[index] ?? Clock3
+                    return <div className="story-stat" key={item.label}><Icon size={18} />
+                      <strong>{item.value}</strong><small>{item.label}</small></div>
+                  })}
+                </div>
+              </div>
             </section>
+
+            <div className="investigation-bar">
+              <div><MessageSquare size={18} /><h2>Investigation workspace</h2></div>
+              <div className="intro-actions">
+                <label className="select-wrap"><CalendarDays size={16} /><span className="sr-only">Reporting window</span>
+                  <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
+                    setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
+                  }}>
+                    {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
+                  </select><ChevronDown size={14} className="select-chevron" />
+                </label>
+                <button className="button primary" onClick={() => composer.current?.focus()} disabled={!overview}>
+                  <MessageSquare size={16} /> Ask analyst
+                </button>
+              </div>
+            </div>
 
             <div className="workspace-grid investigation-grid">
               {analyst}
@@ -262,7 +296,9 @@ function App() {
                 </div>
                 {viewingInvestigation && selected ? (
                   selected.charts.length > 0 ?
-                    selected.charts.map((chart) => <ChartCard key={chart.id} chart={chart} openEvidence={openProof} />) :
+                    selected.charts.map((chart) => <div className="chart-reveal" key={chart.id}>
+                      <ChartCard chart={chart} openEvidence={openProof} />
+                    </div>) :
                     <section className="card info-card">
                       <h2>Investigation evidence</h2>
                       <p>{selected.evidence.length ? 'Open the evidence linked to each finding in the conversation.' :
@@ -317,7 +353,8 @@ function App() {
             </section>
             {analyst}
           </div>}
-          {overview && <div hidden={page !== 'planning'}><Futures overview={overview} context={planningContext}
+          {overview && metadata && <div hidden={page !== 'planning'}><Futures overview={overview} departments={metadata.departments}
+            active={page === 'planning'} context={planningContext} onBusyChange={setSimulationBusy}
             chatResultId={scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
             onDiscuss={(result) => {
               showPage('overview')
@@ -355,6 +392,10 @@ function App() {
       {evidence && <EvidenceDrawer evidence={evidence} onClose={() => setEvidence(null)} />}
       {draft && <DraftDrawer result={draft.result} plan={draft.plan} onClose={() => setDraft(null)}
         onSaved={(id) => { setHighlight(id); setDraft(null); showPage('decisions') }} />}
+      {demoOpen && <DemoControls configured={health?.provider_mode === 'configured'} offline={offline}
+        busy={busy || simulationBusy} resetting={resetBusy} error={resetError} onClose={() => setDemoOpen(false)}
+        onOffline={(next) => { setOffline(next); sessionStorage.setItem(OFFLINE_KEY, String(next)) }}
+        onReset={() => void resetDemo()} />}
     </div>
   )
 }

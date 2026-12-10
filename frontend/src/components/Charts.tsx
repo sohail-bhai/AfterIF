@@ -89,7 +89,7 @@ export function ChartCard({ chart, openEvidence }: Props) {
                     axisLine={false} tickLine={false} tick={tick} tickMargin={8} />
                   <YAxis type={horizontal ? 'category' : 'number'} dataKey={horizontal ? chart.x_key : undefined}
                     axisLine={false} tickLine={false} tick={tick} width={horizontal ? 125 : 42} />
-                  <Tooltip contentStyle={{ borderRadius: 8, border: '1px solid #dce5de' }} />
+                  <Tooltip cursor={{ fill: '#e8f0ea', fillOpacity: .7 }} contentStyle={{ borderRadius: 8, border: '1px solid #dce5de' }} />
                   {plotSeries.map((series, index) => <Bar key={series.key} dataKey={series.key} name={series.label}
                     fill={COLORS[index]} isAnimationActive={false} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
                     maxBarSize={horizontal ? 12 : 42} />)}

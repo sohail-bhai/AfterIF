@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowUp, ArrowUpRight, ChartNoAxesCombined, Check, MessageSquare, ReceiptText, RotateCcw } from 'lucide-react'
-import { printDate, rupees } from '../api'
+import { ArrowRight, ArrowUp, ArrowUpRight, ChartNoAxesCombined, Check, GitFork, MessageSquare, ReceiptText, RotateCcw } from 'lucide-react'
+import { number, printDate, rupees } from '../api'
 import type { Answer, Context, Exchange, ToolStep } from '../types'
 
 type Props = {
@@ -14,9 +14,12 @@ type Props = {
   loading: boolean
   error: string
   providerMode: 'demo' | 'configured'
+  offline: boolean
   progress: ToolStep[]
   pendingQuestion: string
 }
+
+const PREPARED_GOAL = 'Can we reach a median first wait of 25 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?'
 
 const TOOL_LABELS: Record<string, string> = {
   interpret_question: 'Validated the question and scope',
@@ -44,16 +47,18 @@ export function ContextSummary({ context }: { context: Context }) {
     {constraints.hiring_policy === 'no_permanent' && <span>No permanent hiring</span>}
     {constraints.hiring_policy === 'none' && <span>No hiring, including temporary</span>}
     {constraints.max_temporary_staff != null && <span>Up to {constraints.max_temporary_staff} temporary staff</span>}
-    {target && <span>{target.horizon_weeks}-week goal</span>}
+    {target && <span>{number.format(target.value)} {target.metric === 'backlog_end' ? 'referrals' :
+      target.metric === 'overdue_rate' ? '%' : 'days'} · {target.horizon_weeks} weeks</span>}
   </div>
 }
 
 export function AnalystPanel({ exchanges, suggestions, inputRef, onAsk, onReset, onPlanning, onEvidence,
-  loading, error, providerMode, progress, pendingQuestion }: Props) {
+  loading, error, providerMode, offline, progress, pendingQuestion }: Props) {
   const [draft, setDraft] = useState('')
+  const [expanded, setExpanded] = useState<string | null>(null)
   const thread = useRef<HTMLDivElement>(null)
   const latest = exchanges.at(-1)?.answer
-  const mode = latest?.provider_mode ?? providerMode
+  const mode = offline ? 'demo' : latest?.provider_mode ?? providerMode
   useEffect(() => {
     const container = thread.current
     const recent = container?.lastElementChild
@@ -96,16 +101,25 @@ export function AnalystPanel({ exchanges, suggestions, inputRef, onAsk, onReset,
           <article className="exchange" key={answer.message_id}>
             <div className="question">{question}</div>
             <div className="answer">
+              {answer === latest && answer.tool_trace.length > 0 && !loading && <ul className="completed-checks" aria-label="Completed investigation steps">
+                {answer.tool_trace.slice(0, 3).map((step, index) => <li key={index} style={{ animationDelay: (index * 85) + 'ms' }}>
+                  <Check size={14} />{stepLabel(step)}
+                </li>)}
+              </ul>}
               <p>{answer.summary}{!!answer.summary_evidence_ids?.length && <button className="inline-proof"
                 aria-label="Open evidence for the answer" onClick={() => onEvidence(answer.summary_evidence_ids ?? [])}>
                 <ReceiptText size={14} /></button>}</p>
-              {answer.findings.length > 0 && <ul className="findings">{answer.findings.map((item, index) => (
+              {answer.findings.length > 0 && <ul className="findings">{answer.findings.slice(0, expanded === answer.message_id ? undefined : 3).map((item, index) => (
                 <li key={index}>{item.type !== 'observed' && <small className="finding-kind">
                   {item.type === 'projected' ? 'Modeled' : 'Possible contributor'}
                 </small>}<span>{item.text}</span>{item.evidence_ids.length > 0 &&
                   <button className="inline-proof" aria-label={'Open evidence for finding ' + (index + 1)}
                     onClick={() => onEvidence(item.evidence_ids)}><ReceiptText size={14} /></button>}</li>
               ))}</ul>}
+              {answer.findings.length > 3 && <button className="text-button show-findings" type="button"
+                aria-expanded={expanded === answer.message_id} onClick={() => setExpanded(expanded === answer.message_id ? null : answer.message_id)}>
+                {expanded === answer.message_id ? 'Show fewer findings' : 'Show all findings'}
+              </button>}
               {!!answer.next_steps?.length && <details className="small-details"><summary>Operational next steps</summary>
                 <ul>{answer.next_steps.map((item, index) => <li key={index}>{item.text}{item.evidence_ids.length > 0 &&
                   <button className="inline-proof" aria-label={'Open evidence for next step ' + (index + 1)}
@@ -117,9 +131,13 @@ export function AnalystPanel({ exchanges, suggestions, inputRef, onAsk, onReset,
               {answer.tool_trace.length > 0 && <details className="small-details"><summary>Completed data checks</summary>
                 <ul>{answer.tool_trace.map((step, index) => <li key={index}>{stepLabel(step)} · {step.elapsed_ms} ms</li>)}</ul>
               </details>}
-              {answer.simulation_offer && <button className="text-button plan-link" onClick={() => onPlanning(answer)}>
-                <ChartNoAxesCombined size={15} /> Compare interventions <ArrowUpRight size={14} />
+              {answer.simulation_offer && <button className="button primary plan-link" onClick={() => onPlanning(answer)}>
+                <GitFork size={16} /> Compare interventions <ArrowRight size={16} />
               </button>}
+              {answer === latest && answer.intent === 'investigate' && !answer.context.target && !answer.simulation_offer && !loading &&
+                <button className="button secondary plan-link" onClick={() => void onAsk(PREPARED_GOAL)}>
+                  <ChartNoAxesCombined size={16} /> Try a 25-day goal <ArrowRight size={16} />
+                </button>}
             </div>
           </article>
         ))}

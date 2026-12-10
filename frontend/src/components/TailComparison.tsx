@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { AlertCircle } from 'lucide-react'
 import { number } from '../api'
 import type { Chart, PlanResult, Simulation } from '../types'
 import { ChartCard } from './Charts'
+import { LongWaitTails } from './LongWaitTails'
 
 export function TailComparison({ result, option, onEvidence }: {
   result: Simulation
@@ -21,7 +21,6 @@ export function TailComparison({ result, option, onEvidence }: {
   const optionP90 = option.outcome.p90_wait_days
   const referenceP90 = reference.outcome.p90_wait_days
   const similar = optionMedian !== null && referenceMedian !== null && Math.abs(optionMedian - referenceMedian) <= 2
-  const affected = option.cohorts.filter((item) => item.status === 'fail')
   const sampleCount = result.run_meta.screening_futures
   const measured = option.cohorts.flatMap((item) => {
     if (sampleCount == null || item.paired_runs !== sampleCount || item.plan_p90_days == null) return []
@@ -51,15 +50,14 @@ export function TailComparison({ result, option, onEvidence }: {
         <option value={result.baseline.plan.id}>No action</option>
         {peers.map((item) => <option key={item.plan.id} value={item.plan.id}>{item.plan.label}</option>)}
       </select></label>
-      {affected.length > 0 && <div className="tail-warning">
-        <AlertCircle size={16} /> Access checks failed for {affected.map((item) => item.label).join(', ')}.
-      </div>}
     </div>
-    <ChartCard chart={chart} openEvidence={onEvidence} />
-    {similar && optionP90 !== null && referenceP90 !== null && <p className="tail-note">
-      The medians are within two days. P90 is {number.format(referenceP90)} days for the comparison and
-      {' '}{number.format(optionP90)} days for the selected plan.
+    {similar && <p className="tail-note">
+      Median completed wait is {number.format(referenceMedian)} days for the comparison and
+      {' '}{number.format(optionMedian)} days for the selected plan.
     </p>}
+    <LongWaitTails reference={reference.outcome} referenceLabel={reference === result.baseline ? 'No action' : 'Comparison'}
+      plan={option.outcome} onEvidence={() => onEvidence(proof)} />
+    <ChartCard chart={chart} openEvidence={onEvidence} />
     {widest && Math.abs(widest.delta) >= .1 && <p className="tail-note">
       {widest.name} shows the largest P90 difference among source departments with complete matched samples
       ({number.format(widest.baseline)} → {number.format(widest.selected)} days).

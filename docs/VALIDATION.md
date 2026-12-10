@@ -1,5 +1,20 @@
 # Validation · 10 December 2026
 
+## Competition prototype
+
+Verified on Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.
+
+| Check | Result |
+| --- | --- |
+| Python, Ruff and frontend build | 28 backend tests passed. Ruff, TypeScript and the production Vite build passed. |
+| Edge rehearsal | All 7 checks passed across 1920, 1440, 1024 and 390 pixels. The prepared walkthrough covered the investigation, proof, plan constraints, all seven playback stages, CrashTest, the decision brief, local approval and reset. Playback reached Decide in 10.4 seconds with screenshots enabled. |
+| Input changes and motion | Changing the budget disabled drafting until the inputs matched the result again. Skip and reduced-motion manual playback passed. The narrow workspace and branch stage fit without horizontal page scrolling. |
+| Local startup | Port 8000 served the current frontend build and health endpoint. A fresh session returned six offline findings. Reset rotated the workspace cookie, and the previous conversation returned 404 with the new cookie. |
+
+The Standard case reproduced 158 runs and the qualified four temporary staff plus slot recovery plan at ₹1,92,250. The modeled final-period median was 18.5 days versus 37.4 with no action. CrashTest also reproduced the whole-horizon comparison with expedited intake. Its 21.4-day median and average 739.6 completed waits over 21 days compare with 21.1 days and 622.0 waits for slot recovery. The separate 10-day Deep case completed 2,395 runs in 12.8 seconds of engine time and qualified no plan.
+
+The desktop journey, all seven lab stages and the narrow layouts were captured and visually inspected. The rehearsal uses synthetic records and the local analyst. Optional provider execution was exercised through mocked tests. The backend suite emitted the existing Starlette TestClient deprecation warning.
+
 ## Phase 2 upgrade
 
 Windows 11 with Python 3.12.10, Node 24.20.0 and Microsoft Edge.

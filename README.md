@@ -39,13 +39,14 @@ npm run build --prefix frontend
 ## Try the workflow
 
 1. In **Workspace**, ask “Why are first appointments taking so long?” Then ask “Compare referrals and backlog from the last four weeks with the previous four weeks.” Watch the canvas change and open **Proof** on a chart or finding. The operational snapshot is below the investigation.
-2. Ask “Can we reach a median first wait of 25 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?” Open **Compare interventions**. Choose **Standard**, **Normal conditions** and **Demand +20%**, with 4 samples per scenario and seed 74. The fixture produces a qualifying improvement against modeled no action.
-3. Explore the paired queue and CrashTest, then use **Ask about this comparison** to discuss the same result and constraints. Draft a qualifying plan and approve it in the demo. Approval writes a SQLite audit entry with the modeled baseline and proof.
-4. For the fragile case, change the target to 10 days, choose **Deep**, and select the five named scenarios with the same seed and sample count. Inspect the closest tested outcome and the guardrails. **Break my decision** also recomputes a preview at +20% demand and two staff unavailable.
+2. Ask “Can we reach a median first wait of 25 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?” or use **Try a 25-day goal**. Open **Compare interventions** and confirm the goal, timeline, budget and hiring policy.
+3. Click **Explore Futures**. The prepared default uses **Standard**, **Normal conditions** and **Demand +20%**, with four samples per scenario and seed 74. The lab plays seven scenes from the completed run. Stage buttons, **Replay** and **Skip animation** let you control the story.
+4. Open **CrashTest**, then **Decision brief**. Compare the projected outcome with no action and inspect the proof. Draft a qualifying plan and approve it in the demo. Approval writes a SQLite audit entry with the modeled baseline and proof.
+5. For the fragile case, set 10 days and use **Advanced settings** to choose **Deep** plus all five named scenarios with the same seed and sample count. Inspect the closest tested outcome. **Break my decision** runs a quick preview with +20% demand and two staff unavailable.
 
 The default demo uses a bounded offline planner that can run several analytical measures and carry context between questions. To enable native tool calling, copy [.env.example](.env.example) to .env and fill in the three AFTERIF_LLM settings for a Chat Completions endpoint and a model that supports strict function tools. The provider receives the submitted question, recent question context, synthetic workspace scope and bounded aggregate tool observations. Backend code validates all calls and supplies the numbers, chart rows, evidence, and approval rules. The workspace falls back to local analysis if provider execution fails.
 
-For an independent fresh demo, set AFTERIF_DB to a new path before launching. Use **New conversation** to clear the visible analyst thread for your tab. The app preserves each database on startup.
+Open **Demo controls** in the top bar to use the offline analyst or reset to a fresh browser workspace. Reset retains the dataset and existing audit records in the local database and starts a new local session. For a separate database, set AFTERIF_DB to a new path before launching.
 
 ## Verify and hand off
 
@@ -59,6 +60,8 @@ npm.cmd run test:e2e --prefix frontend
 ~~~
 
 Playwright uses installed Microsoft Edge in this example. To use Playwright Chromium, install it from frontend using npx playwright install chromium and use the default channel. The smoke suite starts an isolated server on port 8787 and expects frontend/dist to exist.
+
+Set AFTERIF_CAPTURE_DIR before running the browser suite to capture the workspace, evidence, seven lab stages, CrashTest and executive decision.
 
 - [Product scope](docs/PRODUCT.md) and [demo walkthrough](docs/DEMO_SCRIPT.md)
 - [Architecture](docs/ARCHITECTURE.md), [API contract](docs/API_CONTRACT.md), and [data definitions](docs/DATA_DICTIONARY.md)

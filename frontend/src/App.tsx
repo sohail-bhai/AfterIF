@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, ArrowDownRight, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
-  CircleHelp, ClipboardCheck, Clock3, Database, FlaskConical, GitFork, History, LayoutGrid, MessageSquare,
+  CircleHelp, ClipboardCheck, Clock3, Database, FileText, FlaskConical, GitFork, History, LayoutGrid, MessageSquare,
   ReceiptText, Search, SlidersHorizontal, UsersRound,
 } from 'lucide-react'
 import { api, number, printDate } from './api'
@@ -10,18 +10,20 @@ import { ChartCard } from './components/Charts'
 import { Decisions, DraftDrawer } from './components/Decisions'
 import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures } from './components/Futures'
+import { Reports } from './components/Reports'
 import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation } from './types'
 
-type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'methods'
+type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'reports' | 'methods'
 const NAV = [
   { page: 'overview', title: 'Workspace', Icon: LayoutGrid },
   { page: 'history', title: 'Conversation', Icon: History },
   { page: 'planning', title: 'Parallel Futures', Icon: GitFork },
   { page: 'decisions', title: 'Decisions', Icon: ClipboardCheck },
+  { page: 'reports', title: 'Reports', Icon: FileText },
 ] as const
 const TITLES: Record<Page, string> = {
   overview: 'Wellbeing intelligence', history: 'Conversation', planning: 'Parallel Futures',
-  decisions: 'Decisions', methods: 'Data & methodology',
+  decisions: 'Decisions', reports: 'Reports', methods: 'Data & methodology',
 }
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
 const ANCHOR_ICONS = [ChartNoAxesCombined, GitFork, Clock3]
@@ -142,6 +144,23 @@ function App() {
   const analyst = overview && metadata && <AnalystPanel exchanges={exchanges} suggestions={metadata.supported_questions}
     inputRef={composer} onAsk={ask} onEvidence={openProof} onPlanning={() => showPage('planning')}
     onReset={resetConversation} loading={busy || snapshotPending} error={chatError} providerMode={health?.provider_mode ?? 'demo'} />
+  const reportingWindow = <label className="select-wrap">
+    <CalendarDays size={16} /><span className="sr-only">Reporting window</span>
+    <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
+      setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
+    }}>
+      {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
+    </select><ChevronDown size={14} className="select-chevron" />
+  </label>
+  const departmentScope = metadata && <label className="select-wrap compact">
+    <Search size={15} /><span className="sr-only">Source department</span>
+    <select value={department} disabled={busy || snapshotPending} onChange={(event) => {
+      setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
+    }}>
+      <option value="">All departments</option>{metadata.departments.map((item) =>
+        <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select><ChevronDown size={14} className="select-chevron" />
+  </label>
 
   return (
     <div className="shell">
@@ -178,7 +197,7 @@ function App() {
           </div>
         </header>
         <div className="page">
-          <div className="page-intro">
+          {page !== 'reports' && <div className="page-intro">
             <div>
               <h1>{TITLES[page]}</h1>
               <p>{page === 'overview' ? 'First-appointment access at Alderbridge University.' :
@@ -188,18 +207,12 @@ function App() {
                 'Sources, definitions, and assumptions for the synthetic workspace.'}</p>
             </div>
             {page === 'overview' && <div className="intro-actions">
-              <label className="select-wrap"><CalendarDays size={16} /><span className="sr-only">Reporting window</span>
-                <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
-                  setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
-                }}>
-                  {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
-                </select><ChevronDown size={14} className="select-chevron" />
-              </label>
+              {reportingWindow}
               <button className="button primary" onClick={() => composer.current?.focus()} disabled={!overview}>
                 <MessageSquare size={16} /> Ask analyst
               </button>
             </div>}
-          </div>
+          </div>}
           {pageError && <div className="error-banner" role="alert">{pageError}
             <button className="text-button" onClick={() => { setPageError(''); setRetry((value) => value + 1) }}>Retry</button>
           </div>}
@@ -218,16 +231,7 @@ function App() {
 
             <div className="snapshot-title">
               <div><h2>Operational snapshot</h2><span>As of {printDate(overview.scope.period.end, true)}</span></div>
-              {metadata && <label className="select-wrap compact">
-                <Search size={15} /><span className="sr-only">Source department</span>
-                <select value={department} disabled={busy || snapshotPending} onChange={(event) => {
-                  setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true); setSelectedMessageId('baseline')
-                }}>
-                  <option value="">All departments</option>{metadata.departments.map((item) => (
-                    <option key={item.id} value={item.id}>{item.name}</option>
-                  ))}
-                </select><ChevronDown size={14} className="select-chevron" />
-              </label>}
+              {departmentScope}
             </div>
             <section className="metrics" aria-label="Synthetic operational metrics">
               {overview.metrics.map((metric, index) => {
@@ -280,6 +284,9 @@ function App() {
             chatResultId={scopeChanged ? null : latest?.preview_result_id} onEvidence={openProof}
             onDraft={(result, plan) => setDraft({ result, plan })} /></div>}
           {page === 'decisions' && health && <Decisions highlight={highlight} onEvidence={openProof} />}
+          {page === 'reports' && overview && metadata && <Reports overview={overview} workspace={metadata.workspace}
+            departments={metadata.departments} scopeControls={<>{reportingWindow}{departmentScope}</>}
+            status={snapshotPending ? 'updating' : pageError ? 'error' : 'ready'} openEvidence={openProof} />}
           {page === 'methods' && metadata && <div className="methods-grid">
             <section className="card info-card">
               <div className="section-marker"><Database size={20} /><h2>Synthetic source records</h2></div>

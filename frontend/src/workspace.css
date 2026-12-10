@@ -345,7 +345,7 @@
 .investigation-charts { display: grid; gap: 12px; margin-block: 20px 14px; }
 .investigation-charts .chart-card { animation: surface-in var(--motion-chart) var(--ease-out) both; }
 .investigation-charts .chart-card:nth-child(n+2) { animation-delay: 80ms; }
-.chart-card[data-highlighted] { border-color: #77a487; box-shadow: inset 3px 0 #588a69; }
+.chart-card[data-highlighted], .investigation-chart:focus > .chart-card { border-color: #77a487; box-shadow: inset 3px 0 #588a69; }
 .investigation-details { border-top: 1px solid var(--border); margin-block-start: 12px; padding-block: 5px; }
 .small-details { font-size: 13px; color: var(--muted); }
 .small-details summary { cursor: pointer; padding: 6px 0; color: #315642; font-weight: 630; }

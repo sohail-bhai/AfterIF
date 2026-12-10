@@ -47,23 +47,3 @@ export function InvestigationMap({ steps, pending }: { steps: ToolStep[]; pendin
     </p>
   </section>
 }
-
-export function FutureMark() {
-  return <figure className="future-mark">
-    <svg viewBox="0 0 455 337" role="img" aria-label="A shared campus branches into no action and an intervention">
-      <path className="mark-grid" d="M25 51H430M25 106H430M25 161H430M25 216H430M25 271H430M25 326H430M25 51V326M106 51V326M187 51V326M268 51V326M349 51V326M430 51V326" />
-      <path className="mark-ghost" d="M53 161H161C223 161 227 75 288 75H407M161 161C223 161 227 247 288 247H407" />
-      <path className="mark-trunk" d="M53 161H161" />
-      <path className="mark-no-action" d="M161 161C223 161 227 95 288 95H407" />
-      <path className="mark-intervention" d="M161 161C223 161 227 229 288 229H407" />
-      <circle className="mark-origin" cx="53" cy="161" r="6" />
-      <circle className="mark-origin" cx="161" cy="161" r="6" />
-      <circle className="mark-endpoint" cx="407" cy="95" r="6" />
-      <circle className="mark-endpoint" cx="407" cy="229" r="6" />
-      <text x="48" y="192">Shared campus</text>
-      <text x="303" y="126">No action</text>
-      <text x="303" y="260">Intervention</text>
-    </svg>
-    <figcaption><GitFork size={16} /> Compare possible outcomes from one starting point</figcaption>
-  </figure>
-}

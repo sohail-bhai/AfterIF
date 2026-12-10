@@ -295,10 +295,11 @@ function App() {
 
           {page === 'overview' && overview && metadata && <>
             <AnalystPanel selected={selectedExchange} latestId={exchanges.at(-1)?.answer.message_id}
-              suggestions={metadata.supported_questions} scopeControls={scopeControls}
+              suggestions={metadata.supported_questions} departments={metadata.departments} scopeControls={scopeControls}
               inputRef={composer} draft={questionDraft} setDraft={setQuestionDraft}
               onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
               onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning', true) }}
+              onLab={() => showPage('planning', true)}
               onReset={resetConversation} loading={busy || snapshotPending} scopeChanged={scopeChanged}
               error={chatError} offline={offline} providerMode={health?.provider_mode ?? 'demo'} />
 

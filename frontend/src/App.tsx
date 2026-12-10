@@ -10,18 +10,20 @@ import { ChartCard } from './components/Charts'
 import { Decisions, DraftDrawer } from './components/Decisions'
 import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures } from './components/Futures'
+import { Reports } from './components/Reports'
 import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation } from './types'
 
-type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'methods'
+type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'reports' | 'methods'
 const NAV = [
   { page: 'overview', title: 'Workspace', Icon: LayoutGrid },
   { page: 'history', title: 'Conversation', Icon: History },
   { page: 'planning', title: 'Parallel Futures', Icon: GitFork },
   { page: 'decisions', title: 'Decisions', Icon: ClipboardCheck },
+  { page: 'reports', title: 'Reports & Impact', Icon: ChartNoAxesCombined },
 ] as const
 const TITLES: Record<Page, string> = {
   overview: 'Wellbeing intelligence', history: 'Conversation', planning: 'Parallel Futures',
-  decisions: 'Decisions', methods: 'Data & methodology',
+  decisions: 'Decisions', reports: 'Reports & Impact Tracking', methods: 'Data & methodology',
 }
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
 const ANCHOR_ICONS = [ChartNoAxesCombined, GitFork, Clock3]
@@ -185,6 +187,7 @@ function App() {
                 page === 'planning' ? 'Compare plans and test them under the same future conditions.' :
                 page === 'decisions' ? 'Review proposed actions and local approvals.' :
                 page === 'history' ? 'Evidence and context from your current investigation.' :
+                page === 'reports' ? 'Track wellbeing outcomes, review trends, and generate impact reports.' :
                 'Sources, definitions, and assumptions for the synthetic workspace.'}</p>
             </div>
             {page === 'overview' && <div className="intro-actions">
@@ -280,6 +283,9 @@ function App() {
             chatResultId={scopeChanged ? null : latest?.preview_result_id} onEvidence={openProof}
             onDraft={(result, plan) => setDraft({ result, plan })} /></div>}
           {page === 'decisions' && health && <Decisions highlight={highlight} onEvidence={openProof} />}
+          {page === 'reports' && overview && (
+  <Reports overview={overview} openEvidence={openProof} />
+)}
           {page === 'methods' && metadata && <div className="methods-grid">
             <section className="card info-card">
               <div className="section-marker"><Database size={20} /><h2>Synthetic source records</h2></div>

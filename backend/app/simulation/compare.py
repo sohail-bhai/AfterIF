@@ -4,6 +4,7 @@ import random
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import timedelta
+from itertools import product
 from statistics import mean
 from time import perf_counter
 from uuid import uuid4
@@ -13,7 +14,7 @@ from ..data.repository import Repository
 from ..schemas import Context, Goal, Scenario
 from .contracts import (
     MODEL_VERSION, SCENARIO_NAMES, CohortComparison, Guardrail, JobRequest, Outcome, Plan, PlanResult, PreviewRequest,
-    Rejected, Reverse, RunMetadata, ScenarioResult, SimulationResult,
+    QueuePoint, Rejected, Reverse, RunMetadata, ScenarioResult, SimulationResult,
 )
 from .engine import Future, Run, future, load_snapshot, simulate
 
@@ -21,13 +22,17 @@ from .engine import Future, Run, future, load_snapshot, simulate
 DEFAULT_BUDGET = 200_000
 MIN_COMPLETION = 65
 MIN_ATTAINMENT = .6
+MAX_PLANNED_RUNS = 2_400
+INTAKE_COST = {0: 0, 20: 9500, 45: 18000, 55: 26500}
+RECOVERY_COST = {0: (0, 0), 25: (6000, 500), 50: (9000, 750), 75: (15000, 1200)}
 ACTIONS = [
     {"id": "temporary", "name": "Temporary routine staff", "levels": [0, 1, 2, 3, 4], "lead_weeks": 1,
      "cost": "₹6,000 activation + ₹5,500 per active week per person", "effect": "Five weekday slots per person per day"},
-    {"id": "intake", "name": "Expedited intake", "levels": [0, 1], "lead_weeks": 0,
-     "cost": "₹18,000 once", "effect": "Shorten administrative time by up to 45% using the existing slot schedule"},
-    {"id": "recovery", "name": "Cancellation recovery", "levels": [0, 1], "lead_weeks": 1,
-     "cost": "₹9,000 activation + ₹750 per active week", "effect": "Attempt to backfill half of advance cancellations"},
+    {"id": "intake", "name": "Expedited intake", "levels": list(INTAKE_COST), "lead_weeks": 0,
+     "cost": "₹9,500 to ₹26,500 once", "effect": "Reduce administrative duration using the existing clinical schedule"},
+    {"id": "recovery", "name": "Cancellation recovery", "levels": list(RECOVERY_COST), "lead_weeks": 1,
+     "cost": "Activation plus an active-week cost, varying by coverage",
+     "effect": "Attempt to backfill 25%, 50% or 75% of eligible advance cancellations"},
 ]
 
 
@@ -43,23 +48,29 @@ def constant_flow_requirement(pending: int, arrivals: float, target: int, weeks:
     return max(0, math.ceil(arrivals + (pending - target) / weeks))
 
 
-def catalogue(weeks: int) -> list[Plan]:
+def catalogue(weeks: int, *, expanded: bool = False) -> list[Plan]:
     plans = []
-    for staff in range(5):
-        for intake in (False, True):
-            for recovery in (False, True):
-                labels = ([f"{staff} temporary staff"] if staff else []) + (["Expedited intake"] if intake else [])
-                if recovery:
-                    labels.append("Slot recovery")
-                cost = staff * (6000 + 5500 * (weeks - 1)) + (18_000 if intake else 0)
-                if recovery:
-                    cost += 9000 + 750 * (weeks - 1)
-                plans.append(Plan(
-                    id=f"staff-{staff}-intake-{int(intake)}-recovery-{int(recovery)}",
-                    label=" + ".join(labels) if labels else "No action",
-                    temporary_staff=staff, expedite_intake=intake, recover_slots=recovery,
-                    modeled_cost_inr=cost, lead_weeks=int(bool(staff or recovery)),
-                ))
+    staffing = [(count, delay) for count in range(5) for delay in ((1, 2) if expanded and count else (1,))]
+    intakes = INTAKE_COST if expanded else (0, 45)
+    recoveries = RECOVERY_COST if expanded else (0, 50)
+    for (staff, delay), intake, recovery in product(staffing, intakes, recoveries):
+        labels = []
+        if staff:
+            labels.append(f"{staff} temporary staff" + (f" from week {delay + 1}" if expanded else ""))
+        if intake:
+            labels.append(f"Intake −{intake}%" if expanded else "Expedited intake")
+        if recovery:
+            labels.append(f"Recover {recovery}% of eligible slots" if expanded else "Slot recovery")
+        activation, active_week = RECOVERY_COST[recovery]
+        cost = staff * (6000 + 5500 * max(0, weeks - delay)) + INTAKE_COST[intake] + activation + active_week * (weeks - 1)
+        id = (f"staff-{staff}-intake-{intake}-recovery-{recovery}-lead-{delay}" if expanded else
+              f"staff-{staff}-intake-{int(bool(intake))}-recovery-{int(bool(recovery))}")
+        plans.append(Plan(
+            id=id, label=" + ".join(labels) if labels else "No action",
+            temporary_staff=staff, expedite_intake=bool(intake), recover_slots=bool(recovery),
+            modeled_cost_inr=cost, lead_weeks=max(delay if staff else 0, int(bool(recovery))),
+            intake_reduction_pct=intake, recovery_pct=recovery, staffing_lead_weeks=delay,
+        ))
     return plans
 
 
@@ -75,12 +86,16 @@ class Work:
     input_hash: str
 
     @property
+    def screening_futures(self) -> int:
+        return len(self.scenarios) * self.samples
+
+    @property
     def validation_plans(self) -> int:
         return min(2, len(self.plans)) if isinstance(self.request, JobRequest) else 0
 
     @property
     def planned_runs(self) -> int:
-        screening = (len(self.plans) + 1) * len(self.scenarios) * self.samples
+        screening = (len(self.plans) + 1) * self.screening_futures
         independent = (self.validation_plans + 1) * len(self.scenarios) if self.validation_plans else 0
         return screening + independent
 
@@ -91,7 +106,9 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
     validate_scope(repository, request.scope)
     constraints = request.constraints
     budget = constraints.budget_inr if constraints.budget_inr is not None else DEFAULT_BUDGET
-    baseline, *options = catalogue(request.target.horizon_weeks)
+    parallel = isinstance(request, JobRequest)
+    expanded = parallel and request.search_depth == "deep"
+    baseline, *options = catalogue(request.target.horizon_weeks, expanded=expanded)
     plans, rejected = [], []
     for plan in options:
         reasons = []
@@ -108,16 +125,21 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
         else:
             plans.append(plan)
     plans.sort(key=lambda item: (item.modeled_cost_inr, item.id))
-    deep = isinstance(request, JobRequest)
-    limit = request.max_candidates if deep else len(options)
+    scenarios = request.scenario_set if parallel else [request.scenario]
+    samples = request.samples_per_plan if parallel else 1
+    limit = len(options)
+    if parallel:
+        cap = (MAX_PLANNED_RUNS - 3 * len(scenarios)) // (len(scenarios) * samples) - 1
+        limit = min(limit, request.max_candidates or limit, cap)
+    selected = plans[:limit]
+    if expanded and 1 < limit < len(plans):
+        selected = [plans[round(index * (len(plans) - 1) / (limit - 1))] for index in range(limit)]
     canonical = request.model_copy(deep=True)
     canonical.scope.department_ids = sorted(set(canonical.scope.department_ids))
     canonical.scope.excluded_department_ids = sorted(set(canonical.scope.excluded_department_ids))
     hashed = "\n".join([MODEL_VERSION, repository.dataset.content_hash, canonical.model_dump_json()])
     digest = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
-    return Work(request, baseline, plans[:limit], rejected, max(0, len(plans) - limit),
-                request.scenario_set if deep else [request.scenario],
-                request.samples_per_plan if deep else 1, digest)
+    return Work(request, baseline, selected, rejected, len(plans) - len(selected), scenarios, samples, digest)
 
 
 def mean_outcome(runs: list[Run]) -> Outcome:
@@ -126,6 +148,15 @@ def mean_outcome(runs: list[Run]) -> Outcome:
         measured = [getattr(run.outcome, key) for run in runs if getattr(run.outcome, key) is not None]
         values[key] = round(mean(measured), 1) if measured else None
     return Outcome(**values)
+
+
+def queue_summary(runs: list[Run]) -> list[QueuePoint]:
+    return [
+        QueuePoint(week=week, pending=round(mean(values), 1),
+                   p10=quantile(values, .1) if len(values) > 1 else None,
+                   p90=quantile(values, .9) if len(values) > 1 else None)
+        for week, values in enumerate(zip(*(run.weekly_pending for run in runs), strict=True))
+    ]
 
 
 def meets(run: Run, baseline: Run, target: Goal) -> bool:
@@ -174,6 +205,7 @@ def summarize(plan: Plan, runs: list[Run], baseline: list[Run], futures: list[Fu
     scenarios = [
         ScenarioResult(name=key, label=SCENARIO_NAMES[key], samples=len(indices),
                        outcome=mean_outcome([runs[index] for index in indices]),
+                       queue=queue_summary([runs[index] for index in indices]),
                        target_fraction=round(mean(hits[index] for index in indices), 4))
         for key, indices in groups.items()
     ]
@@ -258,6 +290,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
     validation = "The preview evaluates one paired future. Parallel Futures adds uncertainty and stress scenarios."
     outcomes = {}
     validated_futures = 0
+    max_arrivals = max(len(case.arrivals) for case in inputs)
     validated = set()
     if deep:
         validation = "Independent seed check requires a completed screening run and at least one feasible option."
@@ -267,6 +300,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
             try:
                 independent = execute(work.baseline, fresh)
                 validated_futures = len(fresh)
+                max_arrivals = max(max_arrivals, *(len(case.arrivals) for case in fresh))
                 for result in candidates[:work.validation_plans]:
                     validation_summary = summarize(result.plan, execute(result.plan, fresh), independent, fresh, target, names)
                     outcomes[result.plan.id] = {
@@ -297,13 +331,15 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
         "Wait goals use visits completed in the final four weeks or the full horizon when shorter. Completed waits and pending ages are also reported for the full horizon.",
         "Pending overdue share uses all in-scope initial and incoming referrals as its denominator. Future withdrawals are held at zero.",
         "The exam stress adds 35% demand for up to two weeks inside the horizon. Demand and staff shocks otherwise persist through the selected horizon.",
-        "Costs and lead times are invented for illustration. Temporary staff and slot recovery start in week two.",
+        "Costs and lead times are synthetic. Temporary capacity may start in week two or week three depending on the plan. Slot recovery starts in week two.",
         "Rank by passing the operational gates, then guarded target attainment, worst pending overdue share, and modeled cost.",
     ]
     if request.constraints.budget_inr is None:
         assumptions.append("Unspecified budget uses the illustrative ₹200,000 cap.")
     if request.constraints.hiring_policy is None:
         assumptions.append("The default catalogue allows temporary staffing and contains zero permanent hiring options.")
+    if isinstance(request, JobRequest) and request.search_depth == "deep" and work.untested:
+        assumptions.append("The run covered an evenly spaced selection across feasible plan costs to stay within the compute budget.")
     analysis = Analytics(repository, request.scope)
     for result in [baseresult, *candidates]:
         receipt = analysis.proof(
@@ -354,6 +390,10 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
             candidates_tested=len(candidates), feasible_untested=work.untested + len(work.plans) - len(candidates),
             elapsed_ms=round((perf_counter() - start) * 1000),
             mode="parallel" if deep else "preview", status="partial" if partial else "complete",
+            search_depth=request.search_depth if isinstance(request, JobRequest) else "quick",
+            opening_pending=sum(item.department in snapshot.selected for item in snapshot.pending),
+            max_referrals_per_future=len(snapshot.pending) + max_arrivals,
+            screening_futures=len(inputs), validation_futures=validated_futures,
         ),
     )
 

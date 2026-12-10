@@ -82,11 +82,14 @@ def draft(request: Request, payload: DecisionRequest):
         raise HTTPException(422, "Choose a review date on or after the start of the planning horizon.")
     actions = []
     if plan.plan.temporary_staff:
-        actions.append(f"Workforce planning prepares {plan.plan.temporary_staff} temporary routine positions for week two.")
+        actions.append(
+            f"Workforce planning prepares {plan.plan.temporary_staff} temporary routine positions for week {plan.plan.staffing_lead_weeks + 1}."
+        )
     if plan.plan.recover_slots:
         actions.append("Scheduling operations prepares an advance-cancellation callback list for week two.")
     if plan.plan.expedite_intake:
-        actions.append("Intake operations streamlines referral processing in week one and records actual stage times.")
+        reduction = plan.plan.intake_reduction_pct or 45
+        actions.append(f"Intake operations tests a {reduction}% reduction in administrative duration and records actual stage times.")
     actions.append(f"The {payload.owner_role} reviews first-wait, pending-age and completion evidence on the review date.")
     ids = set(plan.evidence_ids + comparison.baseline.evidence_ids)
     entry = Decision(

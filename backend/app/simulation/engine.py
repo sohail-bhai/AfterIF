@@ -151,15 +151,18 @@ class Cohort:
 class Run:
     outcome: Outcome
     cohort: dict[str, Cohort]
+    weekly_pending: tuple[int, ...] = ()
 
 
 def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
     tickets = snapshot.pending + scenario.arrivals
+    intake_multiplier = plan.intake_multiplier
+    recovery_probability = plan.recovery_probability
     releases = []
     for ticket in tickets:
         release = max(0, ticket.eligible)
         if plan.expedite_intake and ticket.admin_days:
-            release -= ticket.admin_days - max(1, math.ceil(ticket.admin_days * 0.55))
+            release -= ticket.admin_days - max(1, math.ceil(ticket.admin_days * intake_multiplier))
         releases.append((release, ticket.id, ticket))
     heapq.heapify(releases)
     queue = []
@@ -168,7 +171,7 @@ def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
     booked_slots = 0
     staffed_slots = 0
     recovery_active = 7 if plan.recover_slots else scenario.horizon
-    temp_active = 7 if plan.temporary_staff else scenario.horizon
+    temp_active = 7 * plan.staffing_lead_weeks if plan.temporary_staff else scenario.horizon
     blocked_day = {}
     for ticket in tickets:
         draw = uniform(scenario.seed, ticket.id, 0, 2)
@@ -217,7 +220,7 @@ def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
             can_recover = (
                 not success and day >= recovery_active and item[2] <= day - 2
                 and draw < snapshot.show_rate + snapshot.advance_rate
-                and uniform(scenario.seed, item[1], attempts[item[1]], 1) < 0.50
+                and uniform(scenario.seed, item[1], attempts[item[1]], 1) < recovery_probability
             )
             if can_recover:
                 replacement = pick(weekday, day - 1, held)
@@ -233,6 +236,8 @@ def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
     waits = defaultdict(list)
     final_waits = defaultdict(list)
     ages = defaultdict(list)
+    weekly_change: Counter[int] = Counter(ticket.requested // 7 for ticket in scenario.arrivals if ticket.department in snapshot.selected)
+    initial = sum(ticket.department in snapshot.selected for ticket in snapshot.pending)
     end = scenario.horizon - 1
     final_start = max(0, scenario.horizon - 28)
     for ticket in tickets:
@@ -240,6 +245,8 @@ def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
             day = attended[ticket.id]
             wait = day - ticket.requested
             waits[ticket.department].append(wait)
+            if ticket.department in snapshot.selected:
+                weekly_change[day // 7] -= 1
             if day >= final_start:
                 final_waits[ticket.department].append(wait)
         else:
@@ -268,4 +275,8 @@ def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
         demand = served + len(ages[dept])
         cohorts[dept] = Cohort(served, quantile(waits[dept], .9), 100 * served / demand if demand else 0,
                                100 * sum(age > 21 for age in ages[dept]) / demand if demand else 0)
-    return Run(outcome, cohorts)
+    trajectory = [initial]
+    for week in range(scenario.horizon // 7):
+        trajectory.append(trajectory[-1] + weekly_change[week])
+    assert trajectory[-1] == outcome.pending
+    return Run(outcome, cohorts, tuple(trajectory))

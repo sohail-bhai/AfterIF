@@ -49,7 +49,8 @@ class LocalJobs:
     def submit(self, owner: str, work: Work) -> JobStatus:
         with self.lock:
             status = JobStatus(id=f"job-{uuid4().hex}", status="queued", input_hash=work.input_hash,
-                               total_planned=work.planned_runs)
+                               total_planned=work.planned_runs, candidate_plans=len(work.plans),
+                               static_rejections=len(work.rejected), screening_futures=work.screening_futures)
             entry = self.repository.get("simulation_cache", self.cache_id(work, owner), owner)
             if entry:
                 status.status = "complete"

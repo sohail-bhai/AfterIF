@@ -6,7 +6,7 @@ from pydantic import Field, model_validator
 from ..schemas import Constraints, Context, Contract, Evidence, Goal, Key, Scenario, Scope
 
 
-MODEL_VERSION = "routine-queue-v1"
+MODEL_VERSION = "routine-queue-v2"
 SCENARIO_NAMES = {
     "normal": "Normal", "high_demand": "Demand +20%", "exams": "Exam period",
     "staff_shortage": "Two staff unavailable", "combined": "Demand +20% and two staff unavailable",
@@ -28,14 +28,17 @@ class JobRequest(PreviewRequest):
         default_factory=lambda: [Scenario(name=name) for name in SCENARIO_NAMES if name != "custom"],
         min_length=1, max_length=6,
     )
-    samples_per_plan: int = Field(default=4, ge=2, le=12)
-    max_candidates: int = Field(default=19, ge=1, le=19)
+    search_depth: Literal["standard", "deep"] = "standard"
+    samples_per_plan: int = Field(default=4, ge=2, le=16)
+    max_candidates: int | None = Field(default=None, ge=1, le=143)
 
     @model_validator(mode="after")
     def no_duplicate_scenarios(self):
         names = {scenario.name for scenario in self.scenario_set}
         if len(names) != len(self.scenario_set):
             raise ValueError("Select each scenario at most once.")
+        if self.search_depth == "standard" and self.samples_per_plan > 12:
+            raise ValueError("Standard supports up to 12 samples per scenario. Deep supports up to 16.")
         return self
 
 
@@ -47,6 +50,19 @@ class Plan(Contract, frozen=True):
     recover_slots: bool
     modeled_cost_inr: int
     lead_weeks: int
+    intake_reduction_pct: int | None = Field(default=None, ge=0, le=100)
+    recovery_pct: int | None = Field(default=None, ge=0, le=100)
+    staffing_lead_weeks: int = Field(default=1, ge=0, le=12)
+
+    @property
+    def intake_multiplier(self) -> float:
+        reduction = self.intake_reduction_pct
+        return (100 - reduction) / 100 if reduction is not None else .55 if self.expedite_intake else 1
+
+    @property
+    def recovery_probability(self) -> float:
+        recovery = self.recovery_pct
+        return recovery / 100 if recovery is not None else .5 if self.recover_slots else 0
 
 
 class Outcome(Contract):
@@ -68,12 +84,20 @@ class Outcome(Contract):
     utilization_pct: float | None
 
 
+class QueuePoint(Contract):
+    week: int
+    pending: float
+    p10: float | None = None
+    p90: float | None = None
+
+
 class ScenarioResult(Contract):
     name: Key
     label: str
     samples: int
     target_fraction: float
     outcome: Outcome
+    queue: list[QueuePoint] = Field(default_factory=list)
 
 
 class Guardrail(Contract):
@@ -134,6 +158,11 @@ class RunMetadata(Contract):
     elapsed_ms: int
     mode: Literal["preview", "parallel"]
     status: Literal["complete", "partial"]
+    search_depth: Literal["quick", "standard", "deep"] | None = None
+    opening_pending: int | None = None
+    max_referrals_per_future: int | None = None
+    screening_futures: int | None = None
+    validation_futures: int | None = None
 
 
 class SimulationResult(Contract):
@@ -163,6 +192,9 @@ class JobStatus(Contract):
     result_id: Key | None = None
     error: str | None = None
     cache_hit: bool = False
+    candidate_plans: int | None = None
+    static_rejections: int | None = None
+    screening_futures: int | None = None
 
 
 class DecisionRequest(Contract):

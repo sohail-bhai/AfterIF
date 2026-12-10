@@ -111,7 +111,11 @@ export type Plan = {
   recover_slots: boolean
   modeled_cost_inr: number
   lead_weeks: number
+  intake_reduction_pct?: number | null
+  recovery_pct?: number | null
+  staffing_lead_weeks?: number
 }
+export type QueuePoint = { week: number; pending: number; p10: number | null; p90: number | null }
 export type Outcome = {
   arrivals: number
   served: number
@@ -141,7 +145,7 @@ export type PlanResult = {
   plan: Plan
   outcome: Outcome
   scenarios: {
-    name: ScenarioName; label: string; samples: number; target_fraction: number; outcome: Outcome
+    name: ScenarioName; label: string; samples: number; target_fraction: number; outcome: Outcome; queue?: QueuePoint[]
   }[]
   target_fraction: number
   worst_overdue_rate: number
@@ -190,6 +194,11 @@ export type Simulation = {
     elapsed_ms: number
     mode: 'preview' | 'parallel'
     status: 'complete' | 'partial'
+    search_depth?: 'quick' | 'standard' | 'deep' | null
+    opening_pending?: number | null
+    max_referrals_per_future?: number | null
+    screening_futures?: number | null
+    validation_futures?: number | null
   }
   projected_start: string
   projected_end: string
@@ -205,6 +214,9 @@ export type Job = {
   result_id: string | null
   error: string | null
   cache_hit: boolean
+  candidate_plans?: number | null
+  static_rejections?: number | null
+  screening_futures?: number | null
 }
 export type Decision = {
   id: string

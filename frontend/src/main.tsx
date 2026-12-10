@@ -4,5 +4,6 @@ import App from './App'
 import './styles.css'
 import './workspace.css'
 import './prototype.css'
+import './campus.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

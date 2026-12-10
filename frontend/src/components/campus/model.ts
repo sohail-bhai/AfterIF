@@ -1,0 +1,81 @@
+import type { Plan, PlanResult, QueuePoint, Simulation } from '../../types'
+import { preferredPlan } from '../labModel'
+
+export const ACTS = [
+  { name: 'Assemble', title: 'One campus. One care pathway.', duration: 1750 },
+  { name: 'Populate', title: 'Referrals converge on a shared queue.', duration: 1700 },
+  { name: 'Branch', title: 'Copy the campus, keep the opening queue.', duration: 1750 },
+  { name: 'Activate', title: 'Change the operation in each future.', duration: 1550 },
+  { name: 'Evolve', title: 'Follow the queue through time.', duration: 3550 },
+  { name: 'Stress-test', title: 'Apply the same disruption to each future.', duration: 2100 },
+  { name: 'Screen', title: 'Check which plans hold up.', duration: 1600 },
+  { name: 'Decide', title: 'Bring the modeled decision into focus.', duration: 850 },
+] as const
+
+export const ACT_STARTS = ACTS.map((_, i) => ACTS.slice(0, i).reduce((time, act) => time + act.duration, 0))
+export const LAST_ACT = ACTS.length - 1
+export const FILM_END = ACT_STARTS[LAST_ACT] + ACTS[LAST_ACT].duration
+
+export type Cursor = { act: number; fraction: number; time: number }
+export function locate(time: number): Cursor {
+  let act = LAST_ACT
+  while (act > 0 && time < ACT_STARTS[act]) act--
+  return { act, fraction: Math.min(1, (time - ACT_STARTS[act]) / ACTS[act].duration), time }
+}
+
+export type CampusRun = ReturnType<typeof campusRun>
+export function campusRun(result: Simulation) {
+  const choice = preferredPlan(result)
+  const remaining = result.candidates.filter((candidate) => candidate !== choice)
+  const contrast = remaining.find((candidate) => candidate.guardrails.some((guard) => guard.status === 'fail')) ?? remaining[0]
+  const plans = [result.baseline, ...(choice ? [choice] : []), ...(contrast ? [contrast] : [])]
+  const reference = result.baseline.scenarios.find(({ name }) => name === 'normal') ?? result.baseline.scenarios[0]
+  const stress = [...(choice ?? result.baseline).scenarios].filter(({ name }) => name !== 'normal' &&
+    result.baseline.scenarios.some((scenario) => scenario.name === name))
+    .sort((a, b) => a.target_fraction - b.target_fraction || b.outcome.pending - a.outcome.pending)[0]
+  const opening = result.run_meta.opening_pending ?? reference?.queue?.find(({ week }) => week === 0)?.pending ?? null
+  const worlds = plans.map((plan) => ({
+    plan,
+    reference: plan.scenarios.find(({ name }) => name === reference?.name),
+    stress: plan.scenarios.find(({ name }) => name === stress?.name),
+    failed: plan.guardrails.filter(({ status }) => status === 'fail'),
+  }))
+  return {
+    result, choice, opening, worlds, reference, stress, horizon: result.target.horizon_weeks,
+    maximum: Math.max(1, opening ?? 0, ...worlds.flatMap((world) => [world.reference, world.stress].flatMap((sample) =>
+      sample ? [sample.outcome.pending, ...(sample.queue ?? []).map(({ pending }) => pending)] : []))),
+  }
+}
+
+export function simulatedWeek(cursor: Cursor, horizon: number) {
+  if (cursor.act < 4) return 0
+  return cursor.act === 4 ? Math.min(horizon, cursor.fraction / .89 * horizon) : horizon
+}
+
+export function queueAt(points: QueuePoint[] | undefined, week: number, opening: number | null) {
+  if (!points?.length) return week === 0 ? opening : null
+  const following = points.findIndex((point) => point.week >= week)
+  if (following === 0) return points[0].week === week ? points[0].pending : opening
+  if (following < 0) return null
+  const left = points[following - 1]
+  const right = points[following]
+  return left.pending + (right.pending - left.pending) * (week - left.week) / (right.week - left.week)
+}
+
+export function finalQueue(sample: PlanResult['scenarios'][number] | undefined, horizon: number) {
+  return sample?.queue?.find(({ week }) => week === horizon)?.pending ?? sample?.outcome.pending ?? null
+}
+
+export function displayedQueue(run: CampusRun, world: CampusRun['worlds'][number], act: number, week: number) {
+  if (act < 4 || week === 0) return run.opening
+  if (act === 4 && week < run.horizon) return queueAt(world.reference?.queue, week, run.opening)
+  return finalQueue(act >= 5 && run.stress ? world.stress : world.reference, run.horizon)
+}
+
+export function planChanges(plan: Plan) {
+  return [
+    plan.temporary_staff ? plan.temporary_staff + ' temporary staff' : '',
+    plan.recover_slots ? 'Slot recovery' : '',
+    plan.expedite_intake ? 'Expedited intake' : '',
+  ].filter(Boolean)
+}

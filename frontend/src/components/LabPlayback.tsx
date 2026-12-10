@@ -3,19 +3,13 @@ import { ArrowDownRight, ArrowRight, Check, CircleAlert, GitFork, Maximize2, Min
 import { number } from '../api'
 import type { Department, Job, PlanResult, QueuePoint, Simulation } from '../types'
 import { Campus, WorldPopulation } from './LabPopulation'
+import { CampusPlayback, CampusStandby } from './CampusPlayback'
+import { preferredPlan, type ReviewTransfer, type ReviewView } from './labModel'
 
 const STAGES = ['Initialize', 'Populate', 'Branch', 'Simulate', 'Stress-test', 'Screen', 'Decide']
 const STAGE_MS = [1250, 2000, 1800, 3550, 2450, 1750]
 const LAST_STAGE = STAGES.length - 1
 const reduceMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-export type ReviewView = 'brief' | 'crash'
-export type ReviewTransfer = { planId: string | null; sourceTitle: HTMLElement | null; closeLab: () => void }
-
-export function preferredPlan(result: Simulation) {
-  return result.candidates.find((item) => item.plan.id === (result.qualifying_plan_id ?? result.closest_plan_id)) ??
-    result.candidates[0]
-}
 
 const openingQueue = (result: Simulation) =>
   result.run_meta.opening_pending ?? result.baseline.scenarios[0]?.queue?.[0]?.pending ?? null
@@ -298,6 +292,8 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
   const [expanded, setExpanded] = useState(false)
   const finished = result?.run_meta.mode === 'parallel' ? result : null
   const running = job?.status === 'queued' || job?.status === 'running'
+  const experiment = new URLSearchParams(location.search).get('lab') === 'campus'
+  const Playback = experiment ? CampusPlayback : ResultPlayback
 
   function showPresentation(next: boolean, restoreFocus = true) {
     const element = dialog.current
@@ -317,7 +313,7 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
   return <dialog ref={dialog} open className="lab-presentation" aria-label={expanded ? 'Expanded Parallel Futures lab' : undefined}
     role={expanded ? undefined : 'presentation'} onCancel={(event) => { event.preventDefault(); showPresentation(false) }}>
     <section className="lab-panel" aria-label="Parallel Futures laboratory">
-      {finished ? <ResultPlayback key={finished.id} result={finished} departments={departments} active={active} autoPlay={autoPlay}
+      {finished ? <Playback key={finished.id} result={finished} departments={departments} active={active} autoPlay={autoPlay}
         presentationAction={presentationAction} onReview={(view, planId, sourceTitle = null) => onReview(view, {
           planId, sourceTitle, closeLab: () => { if (expanded) showPresentation(false, false) },
         })} /> : <>
@@ -328,9 +324,9 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
             {presentationAction}
           </div>
         </div>
-        <div className="lab-scene lab-standby">
+        {experiment ? <CampusStandby departments={departments} /> : <div className="lab-scene lab-standby">
           <Campus departments={departments} populated={false} animate={false} />
-        </div>
+        </div>}
         <div className="lab-scene-caption">
           <strong>{departments.length} referral sources. One shared care pathway.</strong>
           <small>{running ? 'Playback begins when model results are ready.' : 'Synthetic service map · routine first appointments'}</small>

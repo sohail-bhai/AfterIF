@@ -5,7 +5,8 @@ import { api, number, printDate, rupees } from '../api'
 import { FutureTrajectory } from './FutureTrajectory'
 import { TailComparison } from './TailComparison'
 import { DecisionBrief } from './DecisionBrief'
-import { LabPlayback, preferredPlan, type ReviewTransfer, type ReviewView } from './LabPlayback'
+import { LabPlayback } from './LabPlayback'
+import { preferredPlan, type ReviewTransfer, type ReviewView } from './labModel'
 import type {
   Context, DecisionObjective, Department, Goal, GoalMetric, Job, Outcome, Overview, PlanResult, Scenario, ScenarioName, Scope, Simulation,
 } from '../types'

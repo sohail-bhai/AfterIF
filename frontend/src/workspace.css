@@ -395,7 +395,7 @@
     overflow: visible;
   }
   .sidebar .brand, .sidebar .sidebar-footer { display: none; }
-  .nav-main { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 0; gap: 3px; }
+  .nav-main { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 0; gap: 3px; }
   .nav-expanded .nav-button, .nav-button { display: grid; justify-content: stretch; gap: 3px; padding: 4px 2px; min-height: 49px; }
   .nav-expanded .nav-short { display: inline; }
   .nav-expanded .nav-long { display: none; }

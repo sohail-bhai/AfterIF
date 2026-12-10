@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowDownToLine, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
-  ClipboardCheck, Clock3, Database, FlaskConical, GitFork, History, LayoutGrid, PanelLeftClose, PanelLeftOpen,
+  ClipboardCheck, Clock3, Database, FileText, FlaskConical, GitFork, History, LayoutGrid, PanelLeftClose, PanelLeftOpen,
   ReceiptText, Search, Settings2, UsersRound,
 } from 'lucide-react'
 import { api, number, printDate } from './api'
@@ -11,19 +11,21 @@ import { Decisions, DraftDrawer } from './components/Decisions'
 import { DemoControls } from './components/DemoControls'
 import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures, SAVED_JOB, SAVED_SUBMISSION } from './components/Futures'
+import { Reports } from './components/Reports'
 import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
 
-type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'methods'
+type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'reports' | 'methods'
 const NAV = [
   { page: 'overview', title: 'Workspace', short: 'Workspace', Icon: LayoutGrid },
   { page: 'planning', title: 'Parallel Futures', short: 'Futures', Icon: GitFork },
   { page: 'decisions', title: 'Decisions', short: 'Decisions', Icon: ClipboardCheck },
+  { page: 'reports', title: 'Reports', short: 'Reports', Icon: FileText },
   { page: 'history', title: 'Investigation history', short: 'History', Icon: History },
   { page: 'methods', title: 'Data & methodology', short: 'Data', Icon: Database },
 ] as const
 const TITLES: Record<Page, string> = {
   overview: 'Workspace', history: 'Investigation history', planning: 'Parallel Futures',
-  decisions: 'Decisions', methods: 'Data & methodology',
+  decisions: 'Decisions', reports: 'Reports', methods: 'Data & methodology',
 }
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
 const ANCHOR_ICONS = [ChartNoAxesCombined, GitFork, Clock3]
@@ -279,7 +281,7 @@ function App() {
           </div>
         </header>
         <div className={'page page-' + page}>
-          {page !== 'overview' && <div className="page-intro">
+          {page !== 'overview' && page !== 'reports' && <div className="page-intro">
             <h1>{TITLES[page]}</h1>
             {page === 'planning' && <p>Compare interventions against the same starting queue and future conditions.</p>}
           </div>}
@@ -361,6 +363,9 @@ function App() {
             }}
             onDraft={(result, plan) => setDraft({ result, plan })} /></div>}
           {page === 'decisions' && health && <Decisions highlight={highlight} onEvidence={openProof} />}
+          {page === 'reports' && overview && metadata && <Reports overview={overview} workspace={metadata.workspace}
+            departments={metadata.departments} scopeControls={scopeControls}
+            status={snapshotPending ? 'updating' : pageError ? 'error' : 'ready'} openEvidence={openProof} />}
           {page === 'methods' && metadata && <div className="methods-grid">
             <section className="card info-card">
               <div className="section-marker"><Database size={20} /><h2>Synthetic source records</h2></div>

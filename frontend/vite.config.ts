@@ -9,6 +9,9 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:8000' },
+    proxy: {
+      // FastAPI compares the browser's Origin with the incoming Host on writes.
+      '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false },
+    },
   },
 })

@@ -1,7 +1,7 @@
 import re
 from dataclasses import dataclass, field
 from datetime import timedelta
-from statistics import mean
+from statistics import linear_regression, mean
 
 from .analytics import Analytics, finding, numeric
 from .schemas import Chart, Context, Finding, Operation, Period, Series
@@ -58,6 +58,36 @@ def investigation(analytics: Analytics) -> Report:
                    "Reported first waits cover attended visits. Pending ages are reported separately."])
 
 
+DEMAND_MODELS = {
+    "naive": "Last-period count",
+    "mean": "Recent four-period mean",
+    "trend": "Recent eight-period linear trend",
+}
+
+
+def predict_demand(history: list[int | float], model: str, weeks_ahead: int) -> float:
+    if model == "naive":
+        return history[-1]
+    if model == "mean":
+        return mean(history[-4:])
+    recent = history[-8:]
+    slope, intercept = linear_regression(range(len(recent)), recent)
+    return max(0, intercept + slope * (len(recent) + weeks_ahead - 1))
+
+
+def backtest_demand(counts: list[int | float]) -> tuple[str, dict[str, float]]:
+    candidates = ("naive", "mean", "trend") if len(counts) >= 12 else ("naive", "mean")
+    errors = {
+        model: mean(abs(counts[origin] - predict_demand(counts[:origin], model, 1))
+                    for origin in range(len(counts) - 4, len(counts)))
+        for model in candidates
+    }
+    reference = min(("naive", "mean"), key=errors.__getitem__)
+    trend = errors.get("trend")
+    selected = "trend" if trend is not None and trend < errors[reference] * .95 else reference
+    return selected, errors
+
+
 def forecast(analytics: Analytics, horizon: int = 4) -> Report:
     observed, _ = analytics.trend()
     counts = [row["referrals"] for row in observed.value]
@@ -66,30 +96,26 @@ def forecast(analytics: Analytics, horizon: int = 4) -> Report:
         return Report("Choose at least eight complete seven-day periods with unsuppressed referral counts for a demand outlook.")
     if not any(counts):
         return Report("The selected history has zero referrals. Demand forecasting requires observed intake.")
-    historic = counts[:-4]
-    holdout = counts[-4:]
-    last = historic[-1]
-    recent_mean = mean(historic[-4:])
-    naive_mae = mean(abs(value - last) for value in holdout)
-    mean_mae = mean(abs(value - recent_mean) for value in holdout)
-    use_mean = mean_mae <= naive_mae
-    point = round(mean(counts[-4:]) if use_mean else counts[-1], 1)
-    model = "Recent four-period mean" if use_mean else "Last-period count"
-    chosen_mae = round(min(naive_mae, mean_mae), 1)
+    chosen, errors = backtest_demand(counts)
+    model = DEMAND_MODELS[chosen]
+    chosen_mae = round(errors[chosen], 1)
     start = analytics.period.end + timedelta(days=1)
-    rows = [
-        {"label": (start + timedelta(weeks=i)).strftime("%d %b").lstrip("0"), "referrals": point,
-         "low": round(max(0, point - chosen_mae), 1), "high": round(point + chosen_mae, 1)}
-        for i in range(horizon)
-    ]
+    rows = []
+    for index in range(horizon):
+        point = round(predict_demand(counts, chosen, index + 1), 1)
+        rows.append({"label": (start + timedelta(weeks=index)).strftime("%d %b").lstrip("0"), "referrals": point,
+                     "low": round(max(0, point - chosen_mae), 1), "high": round(point + chosen_mae, 1)})
     evidence = analytics.proof(
         "demand_forecast", "Modeled weekly arrivals",
-        {"weekly_point": point, "model": model, "naive_mae": round(naive_mae, 1), "mean_mae": round(mean_mae, 1),
-         "holdout_periods": 4, "future_periods": rows}, "referrals / week", ["referrals"], len(counts),
-        "Demand outlook comparing a recent mean to a last-observation benchmark.",
-        "Compare fixed-origin predictions on the final four periods by MAE. Refit the better model on all available periods.",
-        limitations=("The range shows ± holdout MAE as a historical error guide.",
-                     "The outlook assumes the latest demand level continues."), kind="projection",
+        {"weekly_point": rows[0]["referrals"], "model": model, "naive_mae": round(errors["naive"], 1),
+         "mean_mae": round(errors["mean"], 1), "trend_mae": round(errors["trend"], 1) if "trend" in errors else None,
+         "selected_mae": chosen_mae, "holdout_periods": 4, "future_periods": rows},
+        "referrals / week", ["referrals"], len(counts),
+        "Demand outlook selected by one-week-ahead errors across the last four fully observed reporting periods.",
+        "Refit at each chronological origin using only earlier weeks. Promote the trend only with at least 12 "
+        "reporting weeks and over 5% lower MAE than both simpler baselines.",
+        limitations=("The range shows ± one-step holdout MAE as a historical error guide.",
+                     "Error over a longer forecast horizon or under an operational shock can be larger."), kind="projection",
     )
     end = start + timedelta(days=7 * horizon - 1)
     chart = analytics.chart(
@@ -100,9 +126,14 @@ def forecast(analytics: Analytics, horizon: int = 4) -> Report:
         rows, evidence, period=Period(start=start, end=end), notes=evidence.limitations,
     )
     return Report(
-        "This outlook holds the selected recent demand level steady.",
-        [finding(evidence, f"The model projects {numeric(point)} weekly referrals. {model} had a holdout mean absolute "
-                 f"error of {numeric(chosen_mae)} referrals per week.", projection=True)], [chart], evidence.limitations,
+        "The validated recent trend informs this outlook." if chosen == "trend" else
+        "A level forecast performed best against the recent holdout.",
+        [finding(evidence, f"The model projects {numeric(rows[0]['referrals'])} referrals next week. {model} had a "
+                 f"holdout mean absolute error of {numeric(chosen_mae)} referrals per week.", projection=True)],
+        [chart], evidence.limitations,
+        [finding(evidence, "Use the expected referral volume as an input to capacity planning and test operational shocks separately.",
+                 projection=True)],
+        ["How would a 20% increase in referrals affect waits and backlog?"],
     )
 
 

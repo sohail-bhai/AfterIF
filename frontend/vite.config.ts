@@ -7,8 +7,18 @@ export default defineConfig({
     rollupOptions: { output: { manualChunks: { charts: ['recharts'], react: ['react', 'react-dom/client'] } } },
   },
   server: {
-    host: '127.0.0.1',
-    strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:8000' },
+  host: '127.0.0.1',
+  strictPort: true,
+  proxy: {
+    '/api': {
+      target: 'http://127.0.0.1:8000',
+      changeOrigin: true,
+      configure: (proxy) => {
+        proxy.on('proxyReq', (proxyReq) => {
+          proxyReq.setHeader('origin', 'http://127.0.0.1:8000')
+        })
+      },
+    },
   },
+},
 })

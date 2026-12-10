@@ -1,4 +1,19 @@
-# Validation · 10 December 2026
+# Validation · 11 December 2026
+
+## Interactive campus and Future Explorer
+
+Open **Inspect futures** from Decide to scrub through saved weeks, switch scenarios and focus an evaluated intervention. The campus, exact pending counts and chart use the same weekly snapshot. Normal and Demand +20% are separate modeled futures from the same opening queue. The inspected intervention carries into CrashTest and the executive decision brief.
+
+| Check | Result |
+| --- | --- |
+| Build and backend | The TypeScript and production Vite build passed. All 33 backend tests and Ruff passed. The existing Starlette TestClient deprecation warning appeared. |
+| Browser regression | All 15 Edge tests passed. The added checks compare the Explorer and weekly readings with the API, verify keyboard scrubbing, scenario and alternative changes, reset focus, both report handoffs and linked investigation evidence. Pause, replay, skip, reduced motion, the classic renderer and local approval passed in the existing tests. |
+| Layout | Checked the campus preview, investigation charts, all eight stages, Explorer, inspection and report handoffs at 1920 × 1080, 1440 × 900, 1366 × 768 and 390 × 844. The expanded lab fit at all three desktop sizes. At 390 pixels the map focuses one campus, the week slider is visible on entry and the remaining chart readings and plan details are reachable by scrolling. |
+| Recorded motion | Reviewed the Explorer-to-campus reveal and both report handoffs in the 1440 × 900 recording. Edge reported three ready shared-layout snapshots. The 27.9-second, 25 fps recording passed a full decode. The desktop rehearsal reached Decide in 14.0 seconds after Assemble. |
+| Frame pacing | A separate 1366 × 768 Edge run captured 2,007 animation frame intervals. The median was 6.9 ms, the 95th percentile was 7.1 ms and the maximum was 7.5 ms. |
+| Offline demo | The production build on port 8000 completed the journey with access restricted to localhost. Inspection, resetting and opening the reports reused the completed comparison. |
+
+The seed-74 case evaluated 18 interventions across two named scenarios and 10 sampled futures, excluding one intervention before simulation. One of the interventions qualified. The comparison ran 158 plan–future combinations from an opening queue of 516. Four temporary staff plus slot recovery projected an 18.5-day final-period median compared with 37.4 days with no action. The separate 21-day historical median comes from synthetic completed visits. CrashTest reproduced 54.2% of completed waits over 21 days with expedited intake and 45.9% with slot recovery. Local screenshots, timing data and the recording are in .afterif/interactive-futures/.
 
 ## Immersive campus and investigation
 

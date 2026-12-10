@@ -1,4 +1,4 @@
-import type { Plan, PlanResult, QueuePoint, Simulation } from '../../types'
+import type { Plan, PlanResult, QueuePoint, ScenarioName, Simulation } from '../../types'
 import { preferredPlan } from '../labModel'
 
 export const ACTS = [
@@ -7,7 +7,7 @@ export const ACTS = [
   { name: 'Branch', title: 'Copy the campus, keep the opening queue.', duration: 1750 },
   { name: 'Activate', title: 'Change the operation in each future.', duration: 1550 },
   { name: 'Evolve', title: 'Follow the queue through time.', duration: 3550 },
-  { name: 'Stress-test', title: 'Apply the same disruption to each future.', duration: 2100 },
+  { name: 'Stress-test', title: 'Compare queues under stress.', duration: 2100 },
   { name: 'Screen', title: 'Check which plans hold up.', duration: 1600 },
   { name: 'Decide', title: 'Bring the modeled decision into focus.', duration: 850 },
 ] as const
@@ -15,6 +15,7 @@ export const ACTS = [
 export const ACT_STARTS = ACTS.map((_, i) => ACTS.slice(0, i).reduce((time, act) => time + act.duration, 0))
 export const LAST_ACT = ACTS.length - 1
 export const FILM_END = ACT_STARTS[LAST_ACT] + ACTS[LAST_ACT].duration
+export const BRANCH_SEARCH_END = .69
 
 export type Cursor = { act: number; fraction: number; time: number }
 export function locate(time: number): Cursor {
@@ -24,6 +25,19 @@ export function locate(time: number): Cursor {
 }
 
 export type CampusRun = ReturnType<typeof campusRun>
+export type ScenarioSample = PlanResult['scenarios'][number]
+
+function searchGroups(result: Simulation, shown: PlanResult[]) {
+  const featured = new Set(shown.map(({ plan }) => plan.id))
+  const flags = (plans: PlanResult[]) => plans.map(({ plan }) => featured.has(plan.id))
+  return [
+    { label: 'Qualifying', color: '#d8f2a9', marks: flags(result.candidates.filter(({ eligible }) => eligible)) },
+    { label: 'Other evaluated', color: '#91cbb7', marks: flags(result.candidates.filter(({ eligible }) => !eligible)) },
+    { label: 'Excluded', color: '#edb48c', marks: result.rejected.map(() => false) },
+    { label: 'Feasible, untested', color: '#9aa9a0', marks: Array<boolean>(result.run_meta.feasible_untested).fill(false) },
+  ]
+}
+
 export function campusRun(result: Simulation) {
   const choice = preferredPlan(result)
   const remaining = result.candidates.filter((candidate) => candidate !== choice)
@@ -41,9 +55,57 @@ export function campusRun(result: Simulation) {
     failed: plan.guardrails.filter(({ status }) => status === 'fail'),
   }))
   return {
-    result, choice, opening, worlds, reference, stress, horizon: result.target.horizon_weeks,
+    result, choice, opening, worlds, reference, stress, alternatives: remaining,
+    searchGroups: searchGroups(result, plans), horizon: result.target.horizon_weeks,
     maximum: Math.max(1, opening ?? 0, ...worlds.flatMap((world) => [world.reference, world.stress].flatMap((sample) =>
       sample ? [sample.outcome.pending, ...(sample.queue ?? []).map(({ pending }) => pending)] : []))),
+  }
+}
+
+export type InspectionSelection = {
+  scenario: ScenarioName
+  week: number
+  alternative: string
+  focus: number | null
+}
+
+export function initialInspection(run: CampusRun): InspectionSelection {
+  return {
+    scenario: run.reference?.name ?? 'normal', week: run.horizon,
+    alternative: run.worlds[2]?.plan.plan.id ?? '', focus: null,
+  }
+}
+
+function availablePoints(sample: ScenarioSample | undefined, opening: number | null, horizon: number) {
+  const points = (sample?.queue ?? []).map(({ week, pending }) => ({ week, pending }))
+  if (opening !== null && !points.some(({ week }) => week === 0)) points.unshift({ week: 0, pending: opening })
+  if (sample && !points.some(({ week }) => week === horizon)) points.push({ week: horizon, pending: sample.outcome.pending })
+  return points
+}
+
+export function inspectionMaximum(run: CampusRun) {
+  let maximum = Math.max(run.opening ?? 0, 1)
+  for (const plan of [run.result.baseline, ...run.result.candidates]) {
+    for (const sample of plan.scenarios) {
+      maximum = Math.max(maximum, sample.outcome.pending)
+      for (const { pending } of sample.queue ?? []) maximum = Math.max(maximum, pending)
+    }
+  }
+  return maximum
+}
+
+export type InspectionFrame = ReturnType<typeof inspectRun>
+export function inspectRun(run: CampusRun, selection: InspectionSelection, maximum: number) {
+  const alternative = run.alternatives.find(({ plan }) => plan.id === selection.alternative)
+  const plans = [run.result.baseline, ...(run.choice ? [run.choice] : []), ...(alternative ? [alternative] : [])]
+  const worlds = plans.map((plan) => {
+    const sample = plan.scenarios.find(({ name }) => name === selection.scenario)
+    const points = availablePoints(sample, run.opening, run.horizon)
+    return { plan, sample, points, pending: points.find(({ week }) => week === selection.week)?.pending ?? null }
+  })
+  return {
+    ...selection, worlds, maximum, opening: run.opening, horizon: run.horizon,
+    label: run.result.baseline.scenarios.find(({ name }) => name === selection.scenario)?.label ?? 'Reference scenario',
   }
 }
 

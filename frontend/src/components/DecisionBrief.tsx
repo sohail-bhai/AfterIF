@@ -60,7 +60,9 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
     result.run_meta.mode === 'preview' ? (result.candidates.some((plan) => plan.target_fraction > 0) ?
       'At least one option reached the guarded goal in this preview. Explore Futures to test qualification.' :
       'The tested options fell short of the guarded goal in this preview.') :
-      'The tested options fell short of full qualification for local approval.'
+    result.run_meta.status === 'partial' ? 'Local approval requires a completed run.' :
+    option ? 'This intervention fell short of qualification for local approval.' :
+      'The run found no qualifying intervention.'
   return <section className="decision-brief" aria-labelledby="executive-title" data-mode={result.run_meta.mode}>
     <header className="decision-masthead">
       <div className="brief-caption"><ClipboardCheck size={17} />

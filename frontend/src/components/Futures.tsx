@@ -348,7 +348,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
       const transition = document.startViewTransition(() => {
         source.style.viewTransitionName = ''
         flushSync(reveal)
-        destination = reportRef.current?.querySelector('[data-brief-title]') ?? null
+        destination = reportRef.current?.querySelector(view === 'crash' ? '[data-crash-title]' : '[data-brief-title]') ?? null
         if (destination) destination.style.viewTransitionName = 'selected-plan'
         focusReport('instant')
       })
@@ -607,7 +607,7 @@ function CrashTest({ result, option, onEvidence }: {
   const affected = option.cohorts.filter((cohort) => cohort.status === 'fail')
   const missing = option.cohorts.filter((cohort) => cohort.status === 'not_assessed')
   return <section className="card comparison crash" aria-label="CrashTest results">
-    <div className="card-top"><div><h2>CrashTest</h2><p className="subtle">{option.plan.label}</p></div>
+    <div className="card-top"><div><h2>CrashTest</h2><p className="subtle" data-crash-title>{option.plan.label}</p></div>
       <button className="text-button chart-proof" onClick={() => onEvidence(option.evidence_ids)}><ReceiptText size={16} /> Proof</button>
     </div>
     <TailComparison result={result} option={option} onEvidence={onEvidence} />

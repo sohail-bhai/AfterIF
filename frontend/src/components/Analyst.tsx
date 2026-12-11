@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type 
 import { ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, ChartNoAxesCombined, GitFork, RotateCcw } from 'lucide-react'
 import { number, printDate, rupees } from '../api'
 import type { Answer, Chart, Context, Department, Evidence, Exchange, Scope, ToolStep } from '../types'
+import { BrandMark } from './BrandMark'
 import { ChartCard } from './Charts'
 import { InvestigationMap } from './InvestigationMap'
 import { CampusPreview } from './campus/CampusPreview'
@@ -14,6 +15,7 @@ type Props = {
   findingsOpen?: boolean
   onFindingsToggle: (messageId: string, open: boolean) => void
   scopeControls: ReactNode
+  challenge: ReactNode
   inputRef: React.RefObject<HTMLTextAreaElement | null>
   draft: string
   setDraft: Dispatch<SetStateAction<string>>
@@ -118,7 +120,7 @@ export function ContextSummary({ context }: { context: Context }) {
   </div>
 }
 
-export function AnalystPanel({ selected, latestId, suggestions, departments, findingsOpen, onFindingsToggle, scopeControls, inputRef, draft, setDraft,
+export function AnalystPanel({ selected, latestId, suggestions, departments, findingsOpen, onFindingsToggle, scopeControls, challenge, inputRef, draft, setDraft,
   onAsk, onReset, onPlanning, onLab, onEvidence, loading, scopeChanged, error, providerMode, offline, progress, pendingQuestion }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [related, setRelated] = useState<string[]>([])
@@ -164,7 +166,7 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, fin
   return <section className={'investigation' + (active ? ' is-active' : '')} aria-labelledby="analyst-title">
     <header className="investigation-header">
       <div className="analyst-identity">
-        <span className="analyst-symbol" aria-hidden="true"><GitFork size={17} strokeWidth={2.15} /></span>
+        <span className="analyst-symbol"><BrandMark size={22} /></span>
         <b>AFTERIF</b><span className="analyst-mode"><i />{modeLabel}</span>
         {answer && <div className="investigation-actions">
           <button className="text-button" type="button" onClick={() => focusContent(inputRef.current)}>Ask a follow-up <ArrowDownRight size={15} /></button>
@@ -174,7 +176,7 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, fin
       </div>
       <h1 id="analyst-title">{question || 'What should change?'}</h1>
       {answer && !pendingQuestion ? <ContextSummary context={answer.context} /> : !active &&
-        <p className="welcome-copy">Investigate first-appointment access, then explore how a decision could change it.</p>}
+        <p className="welcome-copy">Explore before you decide. Investigate first-appointment access and compare what could change it.</p>}
     </header>
 
     {(pendingQuestion || steps.length > 0) && <InvestigationMap key={question} steps={steps} pending={!!pendingQuestion} />}
@@ -281,6 +283,7 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, fin
         'Updating the reporting scope…' : 'The next question uses the selected reporting scope.'}</p>}
     </form>
 
+    {!active && challenge}
     {!active && <div className="starter-questions">
       <h2>Suggested investigations</h2>
       <div className="suggestions">{suggestions.slice(0, 3).map((suggestion, index) => {

@@ -121,7 +121,9 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
       </section>
       {entry && <section className="card info-card decision-entry" aria-label="Decision record">
         <div className="card-top"><div><h2>{entry.plan.plan.label}</h2><p className="subtle">{goalText(entry.target)}</p></div>
-          <span className="pill" role="status"><ClipboardCheck size={15} /> {entry.state === 'approved' ? 'Approved locally' : 'Draft'}</span>
+          <span className="pill" role="status" data-approved={entry.state === 'approved' || undefined}>
+            <ClipboardCheck size={15} /> {entry.state === 'approved' ? 'Approved locally' : 'Draft'}
+          </span>
         </div>
         <dl className="receipt-fields">
           <div><dt>Responsible role</dt><dd>{entry.request.owner_role}</dd></div>

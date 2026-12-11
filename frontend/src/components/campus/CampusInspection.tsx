@@ -1,10 +1,15 @@
 import { useId, useRef, type CSSProperties, type RefObject } from 'react'
 import { ArrowDownRight, ArrowRight, ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react'
 import { number } from '../../api'
+import { colors } from '../../theme'
 import type { ReviewView } from '../labModel'
 import { planChanges, type CampusRun, type InspectionFrame, type InspectionSelection } from './model'
 
-const COLORS = ['#efb585', '#d8f3ab', '#8ed9bf']
+const trajectories = [
+  { color: colors['slate-light'], dash: '6 4' },
+  { color: colors['lab-accent'], dash: undefined },
+  { color: colors['series-secondary-light'], dash: '2 3' },
+]
 const weekLabel = (week: number) => week === 0 ? 'Opening' : 'Week ' + week
 
 type SelectionProps = {
@@ -73,8 +78,9 @@ function QueueChart({ frame, emphasized }: { frame: InspectionFrame; emphasized:
     {frame.worlds.map(({ plan, points, pending }, index) => {
       const path = points.map(({ week, pending }, i) =>
         (points[i - 1]?.week === week - 1 ? 'L' : 'M') + x(week) + ' ' + y(pending)).join(' ')
-      return <g key={plan.plan.id} color={COLORS[index]} data-emphasized={emphasized === plan.plan.id || undefined}>
-        <path className="inspection-line" d={path} strokeDasharray={index === 0 ? '5 4' : undefined} />
+      const { color, dash } = trajectories[index]
+      return <g key={plan.plan.id} color={color} data-emphasized={emphasized === plan.plan.id || undefined}>
+        <path className="inspection-line" d={path} strokeDasharray={dash} />
         {pending !== null && <circle className="inspection-point" data-pending={pending} data-plan={plan.plan.id}
           cx={x(frame.week)} cy={y(pending)} r="4.5" />}
       </g>
@@ -90,7 +96,7 @@ export function InspectionWorldLabels({ frame, emphasized, onEmphasis, onInspect
       aria-label={'Inspect ' + plan.plan.label} data-emphasized={emphasized === plan.plan.id || undefined}
       onPointerEnter={() => onEmphasis(plan.plan.id)} onPointerLeave={() => onEmphasis(null)}
       onFocus={() => onEmphasis(plan.plan.id)} onBlur={() => onEmphasis(null)} onClick={() => onInspect(index)}>
-      <span><i style={{ background: COLORS[index] }} aria-hidden="true" />{plan.plan.label}</span>
+      <span><i style={{ background: trajectories[index].color }} aria-hidden="true" />{plan.plan.label}</span>
     </button>)}
   </div>
 }
@@ -137,7 +143,9 @@ export function InspectionSummary({ frame, emphasized, onEmphasis, onReview }: I
         {frame.worlds.map(({ plan, pending }, index) => <li key={plan.plan.id} data-inspection-plan={plan.plan.id}
           data-emphasized={emphasized === plan.plan.id || undefined}
           onPointerEnter={() => onEmphasis(plan.plan.id)} onPointerLeave={() => onEmphasis(null)}>
-          <i style={{ background: COLORS[index] }} aria-hidden="true" /><span>{plan.plan.label}</span>
+          <svg width="18" height="10" viewBox="0 0 18 10" aria-hidden="true"><path d="M0 5h18"
+            stroke={trajectories[index].color} strokeDasharray={trajectories[index].dash} strokeWidth={2} /></svg>
+          <span>{plan.plan.label}</span>
           <strong>{pending === null ? 'Unavailable' : number.format(pending)}</strong>
         </li>)}
       </ul>

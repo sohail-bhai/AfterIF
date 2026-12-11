@@ -1,5 +1,18 @@
 # Validation · 11 December 2026
 
+## Ink & Cobalt visual identity
+
+Saved the cinematic v8 working tree as `checkpoint/v8` (`44fda86`). Captured the existing homepage, active investigation and campus comparison in Edge, then reviewed the Ink & Cobalt versions side by side before applying the theme to the rest of the app. The theme source in `frontend/src/theme.ts` provides the CSS variables, chart colours, typed canvas materials and shared branching mark for the wordmark and favicon.
+
+| Check | Result |
+| --- | --- |
+| Browser captures | Captured 33 views each at 1440 × 900, 1366 × 768 and 1920 × 1080, and 34 at 390 × 844. Reviewed the workflow, evidence, Explorer, inspection, CrashTest, decision brief, draft and approval, reports and print view, history, methodology, and loading, empty and error states. All desktop lab stages fit the expanded dialog. At 390 pixels the challenge facts fit the first viewport and the canvas held its position while the readouts remained reachable by scrolling. |
+| Measured contrast | Sampled computed styles in the running app. Workspace secondary text measured 5.73:1, active navigation 5.98:1, the primary action 6.30:1, chart axes and evidence text 6.14:1, lab secondary text 7.30:1, copper queue pressure 6.83:1, qualification 7.55:1 and local approval 5.62:1. The composer boundary measured 3.22:1. |
+| Recorded motion | Reviewed campus branching, activation, queue pressure, the qualifying-plan zoom and the handoffs to CrashTest and the decision brief. The 29.60-second desktop walkthrough and 17.84-second phone playback passed full decode at 25 fps. A separate 1366 × 768 run measured 2,217 animation frame intervals at 6.9 ms median, 7.1 ms p95 and 14.0 ms maximum. |
+| Regression | All 16 Edge tests, 33 backend tests, Ruff, TypeScript and the production build passed. The backend suite emitted the existing Starlette TestClient deprecation warning. Edge verified pause and replay, reduced motion, scenario switching, interactive inspection, Classic view and persistent local approval. |
+
+The seed-74 case reproduced 158 completed plan–future runs, a shared opening queue of 516, and modeled final-period medians of 18.5 days for the qualifying plan and 37.4 days for no action. The source audit matched all 12 building dimensions, the isometric projection and the three operational paths against v8. The local captures, side-by-side design review, and timing and contrast data are in `.afterif/ink-cobalt/`.
+
 ## Cinematic Parallel Futures
 
 The seed-74 synthetic case completed 158 plan–future runs. All three campuses opened with 516 pending referrals. Under Demand +20%, the final modeled queues were 1,039.8 with no action, 432 with four temporary staff plus slot recovery, and 464 with four temporary staff alone. The staffing-only plan failed the Resilience check. Staffing plus slot recovery qualified in the completed run.

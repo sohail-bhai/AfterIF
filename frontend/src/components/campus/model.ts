@@ -1,4 +1,5 @@
 import type { Plan, PlanResult, QueuePoint, ScenarioName, Simulation } from '../../types'
+import { colors } from '../../theme'
 import { preferredPlan } from '../labModel'
 
 export const ACTS = [
@@ -32,10 +33,10 @@ function searchGroups(result: Simulation, shown: PlanResult[]) {
   const featured = new Set(shown.map(({ plan }) => plan.id))
   const marks = (plans: { plan: Plan }[]) => plans.map(({ plan }) => ({ name: plan.label, featured: featured.has(plan.id) }))
   return [
-    { label: 'Excluded', color: '#edb48c', marks: marks(result.rejected) },
-    { label: 'Non-qualifying', color: '#91cbb7', marks: marks(result.candidates.filter(({ eligible }) => !eligible)) },
-    { label: 'Qualifying', color: '#d8f2a9', marks: marks(result.candidates.filter(({ eligible }) => eligible)) },
-    { label: 'Feasible, untested', color: '#9aa9a0', marks: Array.from({ length: result.run_meta.feasible_untested },
+    { label: 'Excluded', color: colors['amber-light'], marks: marks(result.rejected) },
+    { label: 'Non-qualifying', color: colors['slate-light'], marks: marks(result.candidates.filter(({ eligible }) => !eligible)) },
+    { label: 'Qualifying', color: colors['success-light'], marks: marks(result.candidates.filter(({ eligible }) => eligible)) },
+    { label: 'Feasible, untested', color: colors['lab-muted'], marks: Array.from({ length: result.run_meta.feasible_untested },
       () => ({ name: 'Feasible, untested intervention', featured: false })) },
   ]
 }

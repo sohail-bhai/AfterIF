@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, GitFork } from 'lucide-react'
+import { ArrowUpRight } from 'lucide-react'
 import type { Department } from '../../types'
+import { BrandMark } from '../BrandMark'
 import { CampusDrawing } from './CampusDrawing'
 
 const PREVIEW_VISIT = 'afterif-campus-introduced'
@@ -55,7 +56,7 @@ export function CampusPreview({ departments, onOpen }: { departments: Department
 
   return <figure ref={figure} className="future-mark" aria-label="Parallel Futures preview" data-entrance={entrance || undefined}>
     <div className="campus-preview-header">
-      <b><GitFork size={17} aria-hidden="true" /> Parallel Futures</b>
+      <b><BrandMark size={21} /> Parallel Futures</b>
       <button type="button" className="text-button" onClick={onOpen}>Open simulation lab <ArrowUpRight size={15} /></button>
     </div>
     <div className="campus-preview-stage" ref={stage} role="img"

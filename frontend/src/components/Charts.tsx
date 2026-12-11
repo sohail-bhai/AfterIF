@@ -1,20 +1,28 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { ChartNoAxesCombined, List, ReceiptText } from 'lucide-react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { number, printDate } from '../api'
+import { colors } from '../theme'
 import type { Chart } from '../types'
 
-const COLORS = ['#23785c', '#a3583e', '#647d54', '#4b655b']
+const SERIES = [colors.primary, colors.slate, colors['series-secondary'], colors.ink]
+const linePatterns = [undefined, '6 4', '2 3', '8 3 2 3']
 const KIND = { synthetic_observed: 'Synthetic records', projection: 'Modeled projection', simulation: 'Simulation' }
-const TOOLTIP = { borderRadius: 8, border: '1px solid #d9e4d9', background: '#fff', boxShadow: '0 5px 18px #193c301f', fontSize: 13 }
+const TOOLTIP = { borderRadius: 4, border: '1px solid ' + colors.border, background: colors.surface, color: colors.ink,
+  boxShadow: 'var(--shadow)', fontSize: 13 }
+
+function seriesColor(key: string, index: number) {
+  if (/overdue|over_21|unused|shortfall|failed/.test(key)) return colors.copper
+  if (/baseline|reference/.test(key)) return colors.slate
+  return SERIES[index % SERIES.length]
+}
 
 type Props = { chart: Chart; openEvidence: (ids: string[]) => void; highlighted?: boolean }
 
 export function ChartCard({ chart, openEvidence, highlighted }: Props) {
   const [table, setTable] = useState(false)
-  const gradient = useId().replace(/[^a-zA-Z0-9]/g, '')
   const plotSeries = chart.series.filter((series) => !['visits', 'n', 'overdue'].includes(series.key))
   const hasData = chart.rows.some((row) => plotSeries.some(({ key }) => typeof row[key] === 'number'))
   const horizontal = chart.orientation === 'horizontal' || chart.id.endsWith('department-waits') ||
@@ -22,7 +30,7 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
   const isLine = chart.type === 'line'
   const useTable = table || chart.type === 'table'
   const height = horizontal ? Math.max(180, chart.rows.length * (chart.id === 'department-waits' ? 29 : 37) + 32) : 230
-  const tick = { fill: '#52655b', fontSize: 12 }
+  const tick = { fill: colors.muted, fontSize: 12 }
   const firstSeries = plotSeries[0]?.key
   const peak = isLine && firstSeries && chart.rows.length > 3 ? chart.rows.reduce<{ x: string | number; y: number } | undefined>((best, row) => {
     const x = row[chart.x_key]
@@ -66,41 +74,39 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
         <>
           <div className="chart-legend">
             {plotSeries.map((series, index) => <span key={series.key}>
-              <i style={{ background: COLORS[index] }} />{series.label}
+              <svg width="18" height="10" viewBox="0 0 18 10" aria-hidden="true">
+                {isLine ? <path d="M1 5h16" stroke={seriesColor(series.key, index)} strokeWidth={2.3}
+                  strokeDasharray={linePatterns[index % linePatterns.length]} /> :
+                  <rect x={3} y={1} width={12} height={8} fill={seriesColor(series.key, index)} />}
+              </svg>{series.label}
             </span>)}
           </div>
           <div className="chart-plot" style={{ height }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               {isLine ? (
                 <AreaChart data={chart.rows} margin={{ top: 20, right: 21, bottom: 0, left: -14 }}>
-                  <defs>
-                    <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={COLORS[0]} stopOpacity={0.18} />
-                      <stop offset="100%" stopColor={COLORS[0]} stopOpacity={0.035} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} stroke="#e6ebe6" strokeDasharray="3 4" />
+                  <CartesianGrid vertical={false} stroke={colors.border} />
                   <XAxis dataKey={chart.x_key} axisLine={false} tickLine={false} tick={tick} tickMargin={10} minTickGap={15} />
                   <YAxis axisLine={false} tickLine={false} tick={tick} tickMargin={6} tickCount={5} />
-                  <Tooltip contentStyle={TOOLTIP} cursor={{ stroke: '#a9bfb0' }} />
+                  <Tooltip contentStyle={TOOLTIP} itemStyle={{ color: colors.ink }} cursor={{ stroke: colors['border-strong'] }} />
                   {plotSeries.map((series, index) => <Area key={series.key} className="timeline-series" type="monotone" dataKey={series.key}
                     name={series.label} isAnimationActive={false} strokeWidth={index === 0 ? 2.6 : 1.9}
-                    strokeDasharray={index === 0 ? undefined : '5 4'} stroke={COLORS[index]}
-                    fill={index === 0 ? 'url(#' + gradient + ')' : 'transparent'} activeDot={{ r: 4 }} />)}
-                  {peak && <ReferenceDot x={peak.x} y={peak.y} r={4} fill={COLORS[0]} stroke="#fff"
-                    label={{ value: number.format(peak.y), position: 'top', fill: '#3a5b4a', fontSize: 11 }} />}
+                    strokeDasharray={linePatterns[index % linePatterns.length]} stroke={seriesColor(series.key, index)}
+                    fill={index === 0 ? seriesColor(series.key, index) : 'none'} fillOpacity={.07} activeDot={{ r: 4 }} />)}
+                  {peak && firstSeries && <ReferenceDot x={peak.x} y={peak.y} r={4} fill={seriesColor(firstSeries, 0)} stroke={colors.surface}
+                    label={{ value: number.format(peak.y), position: 'top', fill: colors.ink, fontSize: 11 }} />}
                 </AreaChart>
               ) : (
                 <BarChart data={chart.rows} layout={horizontal ? 'vertical' : 'horizontal'} barGap={3}
                   margin={{ top: 3, right: 12, bottom: 0, left: horizontal ? 3 : -14 }}>
-                  <CartesianGrid vertical={horizontal} horizontal={!horizontal} stroke="#e6ebe6" strokeDasharray="3 4" />
+                  <CartesianGrid vertical={horizontal} horizontal={!horizontal} stroke={colors.border} />
                   <XAxis type={horizontal ? 'number' : 'category'} dataKey={horizontal ? undefined : chart.x_key}
                     axisLine={false} tickLine={false} tick={tick} tickMargin={8} />
                   <YAxis type={horizontal ? 'category' : 'number'} dataKey={horizontal ? chart.x_key : undefined}
                     axisLine={false} tickLine={false} tick={tick} width={horizontal ? 125 : 42} />
-                  <Tooltip cursor={{ fill: '#edf2eb' }} contentStyle={TOOLTIP} />
+                  <Tooltip cursor={{ fill: colors['surface-muted'] }} contentStyle={TOOLTIP} itemStyle={{ color: colors.ink }} />
                   {plotSeries.map((series, index) => <Bar key={series.key} dataKey={series.key} name={series.label}
-                    fill={COLORS[index]} isAnimationActive={false} radius={horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+                    fill={seriesColor(series.key, index)} isAnimationActive={false} radius={horizontal ? [0, 2, 2, 0] : [2, 2, 0, 0]}
                     maxBarSize={horizontal ? 12 : 42} />)}
                 </BarChart>
               )}

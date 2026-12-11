@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { api, number, printDate } from './api'
 import { AnalystPanel } from './components/Analyst'
+import { BrandMark } from './components/BrandMark'
 import { ChartCard } from './components/Charts'
 import { Decisions, DraftDrawer } from './components/Decisions'
 import { DemoControls } from './components/DemoControls'
@@ -28,7 +29,6 @@ const TITLES: Record<Page, string> = {
   decisions: 'Decisions', reports: 'Reports', methods: 'Data & methodology',
 }
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
-const ANCHOR_ICONS = [ChartNoAxesCombined, GitFork, Clock3]
 const CHAT_KEY = 'afterif-conversation'
 const OFFLINE_KEY = 'afterif-offline-analyst'
 
@@ -244,13 +244,13 @@ function App() {
       <a href="#main-content" className="skip-link">Skip to workspace</a>
       <aside className="sidebar">
         <button className="brand" onClick={() => showPage('overview', true)} aria-label="AFTERIF workspace">
-          <span className="brand-icon"><GitFork size={22} strokeWidth={2.15} /></span>
+          <span className="brand-icon"><BrandMark size={27} /></span>
           <span className="brand-name">AFTERIF</span>
         </button>
         <nav className="nav-main" id="workspace-navigation" aria-label="Main navigation">
           {NAV.map(({ page: name, title, short, Icon }) => <button key={name} type="button" className="nav-button"
             aria-label={title} title={title} aria-current={page === name ? 'page' : undefined} onClick={() => showPage(name)}>
-            <Icon size={19} strokeWidth={1.65} /><span className="nav-short" aria-hidden="true">{short}</span>
+            <Icon size={20} strokeWidth={1.7} /><span className="nav-short" aria-hidden="true">{short}</span>
             <span className="nav-long" aria-hidden="true">{title}</span>
           </button>)}
         </nav>
@@ -267,7 +267,7 @@ function App() {
       <main id="main-content" className="main-content" tabIndex={-1} ref={main}>
         <header className="topbar">
           <div className="breadcrumbs">
-            <span className="top-wordmark">AFTERIF</span>
+            <span className="top-wordmark"><BrandMark size={20} />AFTERIF</span>
             <span className="workspace-name">{metadata?.workspace ?? 'Alderbridge University'}</span>
             <ChevronRight size={15} aria-hidden="true" /><span className="location-name">{TITLES[page]}</span>
           </div>
@@ -306,17 +306,13 @@ function App() {
               onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning', true) }}
               onLab={() => showPage('planning', true)}
               onReset={resetConversation} loading={busy || snapshotPending} scopeChanged={scopeChanged}
-              error={chatError} offline={offline} providerMode={health?.provider_mode ?? 'demo'} />
-
-            {!selectedExchange && !pendingQuestion && <section className="challenge-strip" aria-label="Competition challenge scenario">
-              <div className="challenge-source"><strong>Challenge scenario</strong><span>ServiceNow · Track 05</span></div>
-              {overview.scenario_anchors.map((item, index) => {
-                const Icon = ANCHOR_ICONS[index] ?? Clock3
-                return <div className="challenge-stat" key={item.label}><Icon size={17} aria-hidden="true" />
-                  <div><strong>{item.value}</strong><span>{item.label}</span></div>
-                </div>
-              })}
-            </section>}
+              error={chatError} offline={offline} providerMode={health?.provider_mode ?? 'demo'}
+              challenge={<section className="challenge-strip" aria-label="Competition challenge scenario">
+                <div className="challenge-source"><strong>Challenge scenario</strong><span>ServiceNow · Track 05</span></div>
+                {overview.scenario_anchors.map((item) => <div className="challenge-stat" key={item.label}>
+                  <span>{item.label}</span><strong>{item.value}</strong>
+                </div>)}
+              </section>} />
 
             <details className="operational-overview" open={operationalOpen}
               onToggle={(event) => setOperationalOpen(event.currentTarget.open)}>

@@ -88,6 +88,7 @@ for (const width of [1366, 1024, 390]) {
     await page.setViewportSize({ width, height: width === 1366 ? 768 : 880 })
     await page.goto('/')
     await expect(page.getByRole('textbox', { name: 'Ask an operations question' })).toBeInViewport()
+    if (width === 390) await expect(page.getByRole('region', { name: 'Competition challenge scenario' })).toBeInViewport({ ratio: .95 })
     await expect(page.getByRole('button', { name: 'Investigation history', exact: true })).toBeVisible()
     const size = await page.evaluate(() => ({ view: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }))
     expect(size.scroll).toBeLessThanOrEqual(size.view)

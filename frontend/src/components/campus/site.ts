@@ -1,3 +1,4 @@
+import { alpha, campusPaint as paint } from '../../theme'
 import type { Department, Plan } from '../../types'
 import { ACT_STARTS, STRESS_REOPEN, compactChoice, displayedQueue, playbackSample, simulatedWeek,
   type CampusRun, type Cursor, type InspectionFrame } from './model'
@@ -5,25 +6,19 @@ import { ACT_STARTS, STRESS_REOPEN, compactChoice, displayedQueue, playbackSampl
 type Point = readonly [number, number]
 type Building = { id: string; x: number; y: number; w: number; d: number; h: number; finish: keyof typeof FINISH; roof?: 'tower' | 'court' | 'ridge' }
 
-const FINISH = {
-  chalk: ['#d5d1b7', '#9e9c83', '#777f6b'],
-  mint: ['#9fb9a1', '#789484', '#536f65'],
-  brick: ['#c99f7c', '#9f755e', '#735443'],
-  dark: ['#9aab99', '#687e73', '#476159'],
-  clinic: ['#c8e7b8', '#719b79', '#4c7460'],
-} as const
+const FINISH = paint.materials
 const BUILDINGS: Building[] = [
   { id: 'academic', x: 112, y: 34, w: 119, d: 61, h: 46, finish: 'chalk', roof: 'court' },
-  { id: 'accessibility', x: 325, y: 137, w: 77, d: 54, h: 27, finish: 'mint' },
+  { id: 'accessibility', x: 325, y: 137, w: 77, d: 54, h: 27, finish: 'porcelain' },
   { id: 'arts', x: 38, y: 145, w: 104, d: 85, h: 36, finish: 'brick', roof: 'ridge' },
   { id: 'business', x: 256, y: 35, w: 92, d: 77, h: 67, finish: 'chalk', roof: 'tower' },
   { id: 'careers', x: 432, y: 300, w: 88, d: 48, h: 37, finish: 'chalk' },
   { id: 'engineering', x: 299, y: 374, w: 105, d: 53, h: 42, finish: 'dark', roof: 'ridge' },
-  { id: 'finance', x: 432, y: 159, w: 89, d: 65, h: 46, finish: 'mint', roof: 'tower' },
+  { id: 'finance', x: 432, y: 159, w: 89, d: 65, h: 46, finish: 'porcelain', roof: 'tower' },
   { id: 'housing', x: 56, y: 353, w: 68, d: 67, h: 52, finish: 'brick', roof: 'ridge' },
   { id: 'international', x: 154, y: 360, w: 102, d: 55, h: 39, finish: 'chalk', roof: 'court' },
   { id: 'science', x: 406, y: 41, w: 102, d: 83, h: 55, finish: 'dark', roof: 'ridge' },
-  { id: 'services', x: 60, y: 265, w: 102, d: 55, h: 28, finish: 'mint', roof: 'court' },
+  { id: 'services', x: 60, y: 265, w: 102, d: 55, h: 28, finish: 'porcelain', roof: 'court' },
   { id: 'wellbeing', x: 226, y: 211, w: 115, d: 75, h: 52, finish: 'clinic', roof: 'court' },
 ]
 const facilities = BUILDINGS.slice().sort((a, b) => a.x + a.w + a.y + a.d - b.x - b.w - b.y - b.d)
@@ -44,12 +39,24 @@ const MARKERS = 42
 const CACHED_W = 1000
 const CACHED_H = 565
 const CACHED_CENTER: Point = [500, 287]
-const OCHRE = '#efac79'
-const ACID = '#d9f9ac'
-const MINT = '#85deba'
-const BOOKED = ['#a9d8b8', '#739f8a', '#456c5d'] as const
-const UNLIT_STAFF = ['#79a998', '#527f72', '#395e54'] as const
-const LIT_STAFF = ['#a5ebc6', '#4eaf87', '#2d725b'] as const
+const finishLight = alpha(paint.highlights, .36)
+const finishDark = alpha(paint.shadow, .36)
+const castShadow = alpha(paint.shadow, .58)
+const platformShadow = alpha(paint.shadow, .29)
+const planGrid = alpha(paint.geometry, .20)
+const planStroke = alpha(paint.geometry, .58)
+const windowShade = alpha(paint.shadow, .68)
+const windowLight = alpha(paint.highlights, .57)
+const waitingWash = alpha(paint.waiting, .15)
+const pressureWash = alpha(paint.overflow, .39)
+const pressureEdge = alpha(paint.overflow, .72)
+const entryWash = alpha(paint.referral, .58)
+const labelSurface = alpha(paint.shadow, .95)
+const guideAccent = alpha(paint.waiting, .78)
+const clinicWash = alpha(paint.waiting, .24)
+const clinicEdge = alpha(paint.waiting, .68)
+const staffingWash = alpha(paint.materials.annexOpen[0], .23)
+const appointmentGuide = alpha(paint.slotBooked, .74)
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -92,15 +99,15 @@ function block(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, d
   shape(ctx, [e, c, project(x + w, y + d, z), project(x, y + d, z)], front)
   shape(ctx, [b, c, project(x + w, y + d, z), project(x + w, y, z)], side)
   shape(ctx, [a, b, c, e], roof)
-  line(ctx, [e, a, b], '#eff9df47', 1.1)
-  line(ctx, [e, c, b], '#161f1c52', .85)
+  line(ctx, [e, a, b], finishLight, 1.1)
+  line(ctx, [e, c, b], finishDark, .85)
 }
 
 function building(ctx: CanvasRenderingContext2D, b: Building, amount: number) {
   if (amount < .014) return
   const { x, y, w, d, finish } = b
   const h = b.h * amount
-  groundRect(ctx, x + 9, y + 10, w + 5, d + 5, '#0d1b18a0')
+  groundRect(ctx, x + 9, y + 10, w + 5, d + 5, castShadow)
   block(ctx, x - 4, y - 4, w + 8, d + 8, 4, FINISH.dark)
   block(ctx, x, y, w, d, h, FINISH[finish], 4)
   if (h < 14) return
@@ -122,53 +129,53 @@ function building(ctx: CanvasRenderingContext2D, b: Building, amount: number) {
     for (let i = 9; i < w - 6; i += 12) {
       const entrance = finish === 'clinic' && Math.abs(i - w * .48) < 20 && floor === 1
       if (entrance) continue
-      line(ctx, [project(x + i, y + d, z), project(x + i + 5, y + d, z)], '#253b37b3', 2.9)
+      line(ctx, [project(x + i, y + d, z), project(x + i + 5, y + d, z)], windowShade, 2.9)
     }
     for (let i = 9; i < d - 6; i += 13) {
-      line(ctx, [project(x + w, y + i, z), project(x + w, y + i + 5, z)], '#c3dbb08a', 2.2)
+      line(ctx, [project(x + w, y + i, z), project(x + w, y + i + 5, z)], windowLight, 2.2)
     }
   }
   if (finish === 'clinic') {
     block(ctx, x + 31, y + d - 1, 36, 9, 6, FINISH.clinic)
     const middle = project(x + w / 2, y + d, h * .74)
-    line(ctx, [[middle[0] - 9, middle[1]], [middle[0] + 9, middle[1]]], '#edf9dc', 3.5)
-    line(ctx, [[middle[0], middle[1] - 9], [middle[0], middle[1] + 9]], '#edf9dc', 3.5)
+    line(ctx, [[middle[0] - 9, middle[1]], [middle[0] + 9, middle[1]]], paint.highlights, 3.5)
+    line(ctx, [[middle[0], middle[1] - 9], [middle[0], middle[1] + 9]], paint.highlights, 3.5)
   }
 }
 
 function base(ctx: CanvasRenderingContext2D) {
   const surface = SITE.map(([x, y]) => project(x, y))
   const ledge = SITE.map(([x, y]) => project(x, y, -13))
-  shape(ctx, surface.map(([x, y]) => [x + 13, y + 23]), '#080e0dc7')
+  shape(ctx, surface.map(([x, y]) => [x + 13, y + 23]), platformShadow)
   for (let i = 2; i < SITE.length - 1; i++) {
-    shape(ctx, [surface[i], surface[i + 1], ledge[i + 1], ledge[i]], i < 5 ? '#526358' : '#41564c')
+    shape(ctx, [surface[i], surface[i + 1], ledge[i + 1], ledge[i]], i < 5 ? FINISH.deck[1] : FINISH.deck[2])
   }
-  shape(ctx, surface, '#3d5349', '#8ca696')
-  groundRect(ctx, 28, 24, 502, 406, '#465b4f', '#86a79645')
-  for (let x = 54; x < 533; x += 30) line(ctx, [project(x, 25), project(x, 428)], '#94b3a01c', .85)
-  for (let y = 48; y < 430; y += 30) line(ctx, [project(28, y), project(529, y)], '#94b3a01c', .85)
+  shape(ctx, surface, paint.terrain, paint.geometry)
+  groundRect(ctx, 28, 24, 502, 406, paint.paved, planStroke)
+  for (let x = 54; x < 533; x += 30) line(ctx, [project(x, 25), project(x, 428)], planGrid, .85)
+  for (let y = 48; y < 430; y += 30) line(ctx, [project(28, y), project(529, y)], planGrid, .85)
   for (const walk of walks) {
-    line(ctx, walk.map(([x, y]) => project(x, y)), '#2a423a', 17)
-    line(ctx, walk.map(([x, y]) => project(x, y)), '#8a9e85', 10)
-    line(ctx, walk.map(([x, y]) => project(x, y)), '#a0ad90', 1.2)
+    line(ctx, walk.map(([x, y]) => project(x, y)), paint.walkEdge, 17)
+    line(ctx, walk.map(([x, y]) => project(x, y)), paint.walk, 10)
+    line(ctx, walk.map(([x, y]) => project(x, y)), paint.walkDetail, 1.2)
   }
-  groundRect(ctx, 192, 295, 145, 58, '#32483f', '#a5bb9a')
-  for (let y = 300; y <= 350; y += 10) line(ctx, [project(197, y), project(332, y)], '#97ad9752', 1.4)
-  groundRect(ctx, 217, 136, 92, 57, '#344e40', '#7e9d84')
-  groundRect(ctx, 223, 142, 79, 45, '#456d55', '#91b594')
-  line(ctx, [project(263, 142), project(263, 187)], '#aec4a4', .85)
-  groundRect(ctx, 353, 232, 60, 67, '#374d43', '#80948b')
-  for (let i = 0; i < 4; i++) groundRect(ctx, 361 + i * 12, 244, 8, 35, '#596f62')
+  groundRect(ctx, 192, 295, 145, 58, paint.court, paint.geometry)
+  for (let y = 300; y <= 350; y += 10) line(ctx, [project(197, y), project(332, y)], planStroke, 1.4)
+  groundRect(ctx, 217, 136, 92, 57, paint.court, paint.walk)
+  groundRect(ctx, 223, 142, 79, 45, paint.infield, paint.walkDetail)
+  line(ctx, [project(263, 142), project(263, 187)], paint.geometry, .85)
+  groundRect(ctx, 353, 232, 60, 67, paint.court, paint.walk)
+  for (let i = 0; i < 4; i++) groundRect(ctx, 361 + i * 12, 244, 8, 35, paint.terrain)
   const trees: Point[] = [[31, 144], [46, 246], [50, 337], [144, 351], [171, 216], [212, 153], [292, 194],
     [371, 66], [379, 102], [526, 149], [510, 255], [492, 258], [465, 258], [444, 262], [426, 366], [282, 405], [121, 113]]
   for (const [x, y] of trees) {
     const [sx, sy] = project(x, y)
-    ctx.fillStyle = '#243a32'
+    ctx.fillStyle = paint.landscapeShade
     ctx.beginPath()
     ctx.ellipse(sx + 2, sy + 1, 8, 4, 0, 0, Math.PI * 2)
     ctx.fill()
-    shape(ctx, [[sx - 7, sy - 7], [sx - 2, sy - 17], [sx + 6, sy - 12], [sx + 8, sy - 5], [sx, sy - 2]], '#658d68')
-    shape(ctx, [[sx - 7, sy - 7], [sx - 2, sy - 17], [sx + 2, sy - 12], [sx, sy - 2]], '#8aa881')
+    shape(ctx, [[sx - 7, sy - 7], [sx - 2, sy - 17], [sx + 6, sy - 12], [sx + 8, sy - 5], [sx, sy - 2]], paint.landscape)
+    shape(ctx, [[sx - 7, sy - 7], [sx - 2, sy - 17], [sx + 2, sy - 12], [sx, sy - 2]], paint.landscapeLight)
   }
 }
 
@@ -251,10 +258,10 @@ function dot(ctx: CanvasRenderingContext2D, [x, y]: Point, radius: number, color
 }
 
 function student(ctx: CanvasRenderingContext2D, [x, y]: Point, color: string, size: number) {
-  dot(ctx, [x + 1, y], 3.8 * size, '#132720b0')
+  dot(ctx, [x + 1, y], 3.8 * size, castShadow)
   ctx.fillStyle = color
   ctx.fillRect(x - 2.5 * size, y - 6.5 * size, 5 * size, 6.5 * size)
-  dot(ctx, [x, y - 8.3 * size], 2.65 * size, '#e5eac8')
+  dot(ctx, [x, y - 8.3 * size], 2.65 * size, paint.highlights)
 }
 
 function referralFlow(ctx: CanvasRenderingContext2D, cursor: Cursor, amount: number) {
@@ -265,16 +272,16 @@ function referralFlow(ctx: CanvasRenderingContext2D, cursor: Cursor, amount: num
     const walker = walkers[i]
     const phase = (walker.offset + elapsed * walker.pace) % 1
     ctx.globalAlpha = opacity * clamp(flowing - i) * Math.sin(phase * Math.PI)
-    student(ctx, along(walker.path, phase), '#9cddcc', i % 4 === 0 ? 1.18 : .87)
+    student(ctx, along(walker.path, phase), paint.referral, i % 4 === 0 ? 1.18 : .87)
   }
   ctx.globalAlpha = opacity
 }
 
 function queueFloor(ctx: CanvasRenderingContext2D, opening: number) {
-  groundRect(ctx, 188, 290, 154, 63, '#92b99629', '#8db9a369')
-  ribbon(ctx, queueTrack, 0, opening, '#10201ec7', 26)
-  ribbon(ctx, queueTrack, 0, opening, '#9cb9a36e', 19)
-  ribbon(ctx, queueTrack, 0, opening, '#213731', 15)
+  groundRect(ctx, 188, 290, 154, 63, waitingWash, planStroke)
+  ribbon(ctx, queueTrack, 0, opening, paint.shadow, 26)
+  ribbon(ctx, queueTrack, 0, opening, planStroke, 19)
+  ribbon(ctx, queueTrack, 0, opening, paint.queueFloor, 15)
 }
 
 function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: number, elapsedWeeks: number, throughput: number) {
@@ -283,13 +290,13 @@ function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: n
   const pressure = ease((fill - opening) * 3)
   if (pressure > 0) {
     ctx.globalAlpha = opacity * pressure
-    groundRect(ctx, 189, 293, 152, 60, '#b4744d67', '#dba674a3')
+    groundRect(ctx, 189, 293, 152, 60, pressureWash, pressureEdge)
     ctx.globalAlpha = opacity
   }
-  ribbon(ctx, queueTrack, 0, fill, '#142820', 25)
-  ribbon(ctx, queueTrack, 0, fill, '#adc68d', 18)
-  ribbon(ctx, queueTrack, opening, fill, '#412d24', 27)
-  ribbon(ctx, queueTrack, opening, fill, '#edac75', 20)
+  ribbon(ctx, queueTrack, 0, fill, paint.shadow, 25)
+  ribbon(ctx, queueTrack, 0, fill, paint.waiting, 18)
+  ribbon(ctx, queueTrack, opening, fill, paint.overflowEdge, 27)
+  ribbon(ctx, queueTrack, opening, fill, paint.overflow, 20)
 
   const crowd = 39
   const visible = fill * crowd
@@ -299,20 +306,20 @@ function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: n
     if (offset <= 0 || offset >= visible) continue
     const position = offset / crowd
     ctx.globalAlpha = opacity * Math.min(clamp(offset * 2), clamp((visible - offset) * 1.8))
-    student(ctx, along(queueTrack, position), position > opening ? '#743f33' : '#355b46', .86)
+    student(ctx, along(queueTrack, position), position > opening ? paint.overflowPerson : paint.queuePerson, .86)
   }
   ctx.globalAlpha = opacity
 }
 
 function appointmentWalk(ctx: CanvasRenderingContext2D, served: number, time: number) {
-  ribbon(ctx, appointmentTrack, 0, 1, '#152a23', 16)
-  ribbon(ctx, appointmentTrack, 0, 1, '#8dd7b49e', 3)
+  ribbon(ctx, appointmentTrack, 0, 1, paint.walkEdge, 16)
+  ribbon(ctx, appointmentTrack, 0, 1, appointmentGuide, 3)
   const opacity = ctx.globalAlpha
   const traffic = clamp(served) * 11
   for (let i = 0; i < traffic; i++) {
     const progress = (i * .157 + time * .53) % 1
     ctx.globalAlpha = opacity * clamp(traffic - i) * Math.sin(progress * Math.PI)
-    student(ctx, along(appointmentTrack, progress), '#d2ed95', .96)
+    student(ctx, along(appointmentTrack, progress), paint.highlights, .96)
   }
   ctx.globalAlpha = opacity
 }
@@ -322,15 +329,15 @@ function appointmentBays(ctx: CanvasRenderingContext2D, slots: number, unused: n
   const count = 12
   const staffed = clamp(slots) * count
   const booked = Math.max(0, staffed - clamp(unused) * count)
-  block(ctx, 423, 366, 102, 43, 3, ['#425e50', '#354d43', '#283e34'])
+  block(ctx, 423, 366, 102, 43, 3, FINISH.deck)
   for (let i = 0; i < count; i++) {
     const x = 429 + (i % 6) * 15
     const y = 372 + Math.floor(i / 6) * 17
-    groundRect(ctx, x, y, 12, 13, '#273931')
+    groundRect(ctx, x, y, 12, 13, paint.slotDark)
     ctx.globalAlpha = opacity * clamp(staffed - i)
-    groundRect(ctx, x, y, 12, 13, '#29493e', '#a9d8b8')
+    groundRect(ctx, x, y, 12, 13, paint.slotOpen, paint.slotBooked)
     ctx.globalAlpha = opacity * clamp(booked - i)
-    if (booked > i) block(ctx, x, y, 12, 13, 4, BOOKED)
+    if (booked > i) block(ctx, x, y, 12, 13, 4, FINISH.booked)
     ctx.globalAlpha = opacity
   }
 }
@@ -340,40 +347,40 @@ function activate(ctx: CanvasRenderingContext2D, plan: Plan, t: number, week: nu
   if (plan.temporary_staff) {
     const open = ease(week - (plan.staffing_lead_weeks ?? plan.lead_weeks))
     const height = 36 * t
-    groundRect(ctx, 341, 230, 77, 58, '#5ed6a648', '#98d7b0')
-    block(ctx, 346, 234, 67, 50, height, UNLIT_STAFF, 1)
+    groundRect(ctx, 341, 230, 77, 58, staffingWash, paint.geometry)
+    block(ctx, 346, 234, 67, 50, height, FINISH.annexClosed, 1)
     if (open > .01) {
       ctx.globalAlpha = opacity * open
-      block(ctx, 346, 234, 67, 50, height, LIT_STAFF, 1)
+      block(ctx, 346, 234, 67, 50, height, FINISH.annexOpen, 1)
       ctx.globalAlpha = opacity
     }
-    line(ctx, [project(352, 272, height), project(406, 272, height)], open > .5 ? '#def2ae' : '#a9c4ad', 4)
+    line(ctx, [project(352, 272, height), project(406, 272, height)], open > .5 ? paint.highlights : paint.geometry, 4)
     for (let i = 0; i < Math.min(plan.temporary_staff, 12); i++) {
-      dot(ctx, project(356 + 10 * (i % 5), 258 - 9 * Math.floor(i / 5), height + 2), 4.4, open > .5 ? '#efffdb' : '#b6cbb3')
+      dot(ctx, project(356 + 10 * (i % 5), 258 - 9 * Math.floor(i / 5), height + 2), 4.4, open > .5 ? paint.highlights : paint.geometry)
     }
   }
   if (plan.expedite_intake) {
-    line(ctx, [project(151, 245), project(...INTAKE), project(200, 283), project(...CLINIC)], '#9be6da', 4 * t)
-    dot(ctx, project(...INTAKE, 4), 6, MINT)
+    line(ctx, [project(151, 245), project(...INTAKE), project(200, 283), project(...CLINIC)], paint.referral, 4 * t)
+    dot(ctx, project(...INTAKE, 4), 6, paint.referral)
   }
 }
 
 function slotRecovery(ctx: CanvasRenderingContext2D, setup: number, week: number, time: number) {
   const open = ease(week - 1)
   const opacity = ctx.globalAlpha
-  ribbon(ctx, recoveryTrack, 0, setup, '#233526', 13)
-  ribbon(ctx, recoveryTrack, 0, setup, '#a6b983', 4)
+  ribbon(ctx, recoveryTrack, 0, setup, paint.walkEdge, 13)
+  ribbon(ctx, recoveryTrack, 0, setup, paint.walkDetail, 4)
   if (open > .01) {
     ctx.globalAlpha = opacity * open
-    ribbon(ctx, recoveryTrack, 0, 1, '#d9f9ac', 7)
+    ribbon(ctx, recoveryTrack, 0, 1, paint.recovery, 7)
     const position = (time * .8) % 1
-    ribbon(ctx, recoveryTrack, Math.max(0, position - .15), position, '#f5ffdd', 10)
+    ribbon(ctx, recoveryTrack, Math.max(0, position - .15), position, paint.recoveryLight, 10)
     ctx.globalAlpha = opacity
   }
-  block(ctx, 478, 407, 20, 18, 8 * setup, open > .5 ? LIT_STAFF : UNLIT_STAFF)
+  block(ctx, 478, 407, 20, 18, 8 * setup, open > .5 ? FINISH.annexOpen : FINISH.annexClosed)
   const mark = project(488, 416, 8 * setup + .6)
   line(ctx, [[mark[0] + 4, mark[1] - 4], [mark[0] - 3, mark[1] - 4],
-    [mark[0] - 6, mark[1]], [mark[0] - 3, mark[1] + 4]], ACID, 3.2)
+    [mark[0] - 6, mark[1]], [mark[0] - 3, mark[1] + 4]], paint.waiting, 3.2)
 }
 
 type ScreeningStatus = 'qualified' | 'failed'
@@ -381,12 +388,12 @@ type ScreeningStatus = 'qualified' | 'failed'
 function siteLighting(ctx: CanvasRenderingContext2D, amount: number, status: ScreeningStatus | undefined, screen: number) {
   const opacity = ctx.globalAlpha
   ctx.globalAlpha = opacity * amount
-  groundRect(ctx, 211, 199, 145, 97, '#bbdea022', '#bbdea0a8')
+  groundRect(ctx, 211, 199, 145, 97, clinicWash, clinicEdge)
   if (status) {
     ctx.save()
     ctx.globalAlpha = opacity * screen
     if (status === 'failed') ctx.setLineDash([9, 7])
-    line(ctx, perimeter, status === 'qualified' ? '#c5e9a3' : OCHRE, 4.6)
+    line(ctx, perimeter, status === 'qualified' ? paint.qualified : paint.caution, 4.6)
     ctx.restore()
   }
   ctx.globalAlpha = opacity
@@ -400,24 +407,24 @@ function wellbeingLabel(ctx: CanvasRenderingContext2D, scale: number, status?: S
   ctx.font = '650 ' + fontSize + 'px Inter Variable, sans-serif'
   const label = status === 'qualified' ? 'Qualified plan' : failedCheck && status === 'failed' ? failedCheck + ' check failed' : 'Wellbeing centre'
   const width = ctx.measureText(label).width + (status ? fontSize * 1.3 : 0) + 20
-  line(ctx, [[x, roof + 8], [x, y + 3]], '#cdeab6d9', 2)
-  dot(ctx, [x, roof + 8], 4, ACID)
-  ctx.fillStyle = '#15221cf2'
+  line(ctx, [[x, roof + 8], [x, y + 3]], guideAccent, 2)
+  dot(ctx, [x, roof + 8], 4, paint.waiting)
+  ctx.fillStyle = labelSurface
   ctx.fillRect(x - width / 2, y - fontSize - 2, width, fontSize + 9)
-  ctx.fillStyle = '#e6f5d3'
+  ctx.fillStyle = paint.label
   ctx.fillText(label, x + (status ? fontSize * .58 : 0), y)
   if (status) {
     const markX = x - width / 2 + 10 + fontSize * .40
     const markY = y - fontSize * .34
     const unit = fontSize * .40
     if (status === 'qualified') {
-      dot(ctx, [markX, markY], unit, ACID)
+      dot(ctx, [markX, markY], unit, paint.qualified)
       line(ctx, [[markX - unit * .47, markY], [markX - unit * .12, markY + unit * .34],
-        [markX + unit * .5, markY - unit * .36]], '#22382b', 2)
+        [markX + unit * .5, markY - unit * .36]], paint.shadow, 2)
     } else {
-      shape(ctx, [[markX, markY - unit], [markX + unit, markY + unit], [markX - unit, markY + unit]], OCHRE)
-      line(ctx, [[markX, markY - unit * .30], [markX, markY + unit * .30]], '#36241b', 2.4)
-      dot(ctx, [markX, markY + unit * .64], 1.2, '#36241b')
+      shape(ctx, [[markX, markY - unit], [markX + unit, markY + unit], [markX - unit, markY + unit]], paint.caution)
+      line(ctx, [[markX, markY - unit * .30], [markX, markY + unit * .30]], paint.overflowPerson, 2.4)
+      dot(ctx, [markX, markY + unit * .64], 1.2, paint.overflowPerson)
     }
   }
 }
@@ -425,10 +432,10 @@ function wellbeingLabel(ctx: CanvasRenderingContext2D, scale: number, status?: S
 function overlayRoutes(ctx: CanvasRenderingContext2D, t: number) {
   for (let i = 0; i < routes.length; i++) {
     if (t * routes.length < i) break
-    line(ctx, routes[i].slice(0, 4).map(([x, y]) => project(x, y)), '#b5e5b580', 2)
+    line(ctx, routes[i].slice(0, 4).map(([x, y]) => project(x, y)), entryWash, 2)
   }
-  line(ctx, [project(...INTAKE), project(181, 312), project(288, 312), project(...CLINIC)], '#e1f7beaa', 2.6)
-  dot(ctx, project(...INTAKE, 2), 4.5, MINT)
+  line(ctx, [project(...INTAKE), project(181, 312), project(288, 312), project(...CLINIC)], guideAccent, 2.6)
+  dot(ctx, project(...INTAKE, 2), 4.5, paint.referral)
 }
 
 function drawNames(ctx: CanvasRenderingContext2D, departments: Department[], amount: number, scale: number) {
@@ -452,9 +459,9 @@ function drawNames(ctx: CanvasRenderingContext2D, departments: Department[], amo
     placed.push({ x, y, w })
     ctx.globalAlpha = oldAlpha * visibility
     ctx.lineWidth = 5
-    ctx.strokeStyle = '#141c19'
+    ctx.strokeStyle = paint.shadow
     ctx.strokeText(tag, x, y)
-    ctx.fillStyle = b.id === 'wellbeing' ? ACID : '#f0f3df'
+    ctx.fillStyle = b.id === 'wellbeing' ? paint.waiting : paint.label
     ctx.fillText(tag, x, y)
   }
   ctx.globalAlpha = oldAlpha
@@ -520,8 +527,8 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       ctx.setLineDash([3, 6])
       for (let i = 0; i < worlds; i++) {
         const end = centerX + (mapX(i) - cameraX) * zoom
-        line(ctx, [[centerX, height * .12], [centerX, height * .17], [end, height * .24], [end, height * .41]], '#b9d5a995', 1.35)
-        dot(ctx, [end, height * .24], 2.5, ACID)
+        line(ctx, [[centerX, height * .12], [centerX, height * .17], [end, height * .24], [end, height * .41]], planStroke, 1.35)
+        dot(ctx, [end, height * .24], 2.5, paint.waiting)
       }
       ctx.restore()
     }
@@ -548,9 +555,9 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       if (build < .985) {
         ctx.globalAlpha = opacity * (1 - build)
         const boundary = SITE.map(([x, y]) => project(x, y))
-        line(ctx, [...boundary, boundary[0]], '#b3dac0', 1.5)
-        for (let n = 25; n < 535; n += 29) line(ctx, [project(n, 8), project(n, 438)], '#b3dac08f', 1)
-        for (let n = 25; n < 438; n += 29) line(ctx, [project(8, n), project(535, n)], '#b3dac08f', 1)
+        line(ctx, [...boundary, boundary[0]], paint.geometry, 1.5)
+        for (let n = 25; n < 535; n += 29) line(ctx, [project(n, 8), project(n, 438)], planStroke, 1)
+        for (let n = 25; n < 438; n += 29) line(ctx, [project(8, n), project(535, n)], planStroke, 1)
       }
       ctx.globalAlpha = opacity
       const failedCheck = index > 0 ? world?.failed[0]?.name : undefined

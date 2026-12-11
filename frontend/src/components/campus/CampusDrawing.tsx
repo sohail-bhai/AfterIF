@@ -8,7 +8,7 @@ type DrawProps = {
   run?: CampusRun
   time: RefObject<number>
   playing?: boolean
-  mobileWorld?: number
+  mobileWorld?: number | null
   inspection?: InspectionFrame
   previewPair?: boolean
   previewEntrance?: boolean
@@ -16,7 +16,7 @@ type DrawProps = {
   onFrame?: (time: number) => void
 }
 
-export function CampusDrawing({ departments, run, time, playing, mobileWorld = 0, inspection, previewPair, previewEntrance, exploring, onFrame }: DrawProps) {
+export function CampusDrawing({ departments, run, time, playing, mobileWorld = null, inspection, previewPair, previewEntrance, exploring, onFrame }: DrawProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const draw = useRef<(() => void) | null>(null)
   const layout = useRef({ run, mobileWorld, inspection, previewPair, previewEntrance, exploring })

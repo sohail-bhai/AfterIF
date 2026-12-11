@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { ACTS, ACT_STARTS, STRESS_REOPEN, campusRun, displayedQueue, locate, simulatedWeek } from '../src/components/campus/model'
 import type { PlanResult, Simulation } from '../src/types'
 
 const quantity = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 1 })
@@ -22,6 +23,27 @@ test('inspect saved scenarios and alternative campuses without another model run
   await page.getByRole('button', { name: 'Explore Futures' }).click()
   const result = await (await saved).json() as Simulation
   expect(result.run_meta.actual_runs).toBe(158)
+  const run = campusRun(result)
+  const [referenceCampus] = run.worlds
+  const stressOpening = locate(ACT_STARTS[5])
+  expect(simulatedWeek(stressOpening, run.horizon, !!run.stress)).toBe(0)
+  expect(displayedQueue(run, referenceCampus, stressOpening.act, 0)).toBe(snapshot(result.baseline, 'high_demand', 0))
+  const stressMidway = locate(ACT_STARTS[5] + ACTS[5].duration * (STRESS_REOPEN + .32))
+  const midwayWeek = simulatedWeek(stressMidway, run.horizon, !!run.stress)
+  expect(midwayWeek).toBeCloseTo(4)
+  expect(displayedQueue(run, referenceCampus, stressMidway.act, 4)).toBe(snapshot(result.baseline, 'high_demand', 4))
+  expect(displayedQueue(run, referenceCampus, stressMidway.act, 4.5)).toBeCloseTo(
+    (snapshot(result.baseline, 'high_demand', 4) + snapshot(result.baseline, 'high_demand', 5)) / 2)
+  const withStaffingShock = (plan: PlanResult): PlanResult => ({
+    ...plan, scenarios: [...plan.scenarios, {
+      ...plan.scenarios.find(({ name }) => name === 'normal')!, name: 'staff_shortage', target_fraction: 0,
+    }],
+  })
+  const withBothShocks = campusRun({ ...result, baseline: withStaffingShock(result.baseline),
+    candidates: result.candidates.map(withStaffingShock) })
+  expect(withBothShocks.stress?.name).toBe('high_demand')
+  const onlyStress = (plan: PlanResult) => ({ ...plan, scenarios: plan.scenarios.filter(({ name }) => name === 'high_demand') })
+  expect(campusRun({ ...result, baseline: onlyStress(result.baseline), candidates: result.candidates.map(onlyStress) }).stress).toBeUndefined()
   const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })
   await lab.getByRole('button', { name: 'Expand lab' }).click()
 

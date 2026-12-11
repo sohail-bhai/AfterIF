@@ -6,7 +6,7 @@ import type { ReviewView } from './labModel'
 import { CampusDrawing } from './campus/CampusDrawing'
 import { InspectionControls, InspectionSummary, InspectionTransport, InspectionWorldLabels } from './campus/CampusInspection'
 import { FutureExplorer } from './campus/FutureExplorer'
-import { ACTS, ACT_STARTS, BRANCH_SEARCH_END, FILM_END, LAST_ACT, campusRun, displayedQueue, initialInspection, inspectRun, inspectionMaximum,
+import { ACTS, ACT_STARTS, FILM_END, LAST_ACT, campusRun, compactChoice, displayedQueue, initialInspection, inspectRun, inspectionMaximum,
   locate, planChanges, simulatedWeek, type CampusRun, type InspectionSelection } from './campus/model'
 
 const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -26,9 +26,10 @@ function WorldReadouts({ run, act, week }: { run: CampusRun; act: number; week: 
       const reading = displayedQueue(run, world, act, week)
       const changes = index === 0 ? [] : planChanges(plan.plan)
       const note = act >= 6 && failed.length > 0 ? failed[0] : undefined
-      const qualified = act >= 6 && index > 0 && plan.eligible
+      const qualified = act >= 6 && index > 0 && plan.eligible && run.result.run_meta.status === 'complete'
       const pendingGrew = run.opening !== null && reading !== null && reading > run.opening
-      return <article key={plan.plan.id} data-world={plan.plan.id} data-failed={!!note || undefined} aria-label={plan.plan.label}>
+      return <article key={plan.plan.id} data-world={plan.plan.id} data-failed={!!note || undefined}
+        data-qualified={qualified || undefined} data-pressure={act >= 4 && pendingGrew || undefined} aria-label={plan.plan.label}>
         <header><span>{index === 0 ? 'Reference' : qualified ? 'Qualified' : 'Intervention'}</span><h4>{plan.plan.label}</h4></header>
         <div className="campus-queue"><strong>{reading === null ? '—' : number.format(reading)}</strong>
           <span>{reading === null ? 'Queue estimate unavailable' : 'pending · ' + (week ? 'week ' + week : 'opening')}</span></div>
@@ -37,7 +38,7 @@ function WorldReadouts({ run, act, week }: { run: CampusRun; act: number; week: 
         {act === 3 && <p className="campus-world-note">{changes.length ? changes.join(' · ') : 'Original capacity'}
           {index > 0 && !!plan.added_weekly_slots && ' · ' + number.format(plan.added_weekly_slots) + ' added slots per week on average'}</p>}
         {act === 5 && stress && <p className="campus-world-note" data-pressure={pendingGrew || undefined}>
-          {number.format(stress.outcome.completion_rate)}% completed · {pendingGrew ? 'Queue grew since opening' :
+          {number.format(stress.outcome.completion_rate)}% completed over the horizon · {pendingGrew ? 'Queue grew since opening' :
             'Guarded target ' + number.format(stress.target_fraction * 100) + '%'}</p>}
         {note && <p className="campus-world-note campus-world-fail"><b>{note.name} check failed</b> {note.explanation}</p>}
         {qualified && <p className="campus-world-note"><Check size={13} /> Operational checks and independent validation passed.</p>}
@@ -61,11 +62,11 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
   const [motionReduced, setMotionReduced] = useState(reduced)
   const initialPlay = autoPlay && !motionReduced
   const time = useRef(initialPlay ? 0 : FILM_END)
-  const shown = useRef({ act: initialPlay ? 0 : LAST_ACT, week: initialPlay ? 0 : run.horizon, branchSearch: false })
-  const [{ act, week, branchSearch }, setShown] = useState(shown.current)
-  const [mode, setMode] = useState<'playing' | 'paused' | 'manual'>(initialPlay ? 'playing' : 'manual')
   const choiceIndex = Math.max(0, run.worlds.findIndex(({ plan }) => plan === run.choice))
-  const [mobileWorld, setMobileWorld] = useState(initialPlay ? 0 : choiceIndex)
+  const shown = useRef({ act: initialPlay ? 0 : LAST_ACT, week: initialPlay ? 0 : run.horizon, compactWorld: initialPlay ? 0 : choiceIndex })
+  const [{ act, week, compactWorld }, setShown] = useState(shown.current)
+  const [mode, setMode] = useState<'playing' | 'paused' | 'manual'>(initialPlay ? 'playing' : 'manual')
+  const [mobileWorld, setMobileWorld] = useState<number | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const timeline = useRef<HTMLInputElement>(null)
   const inspectButton = useRef<HTMLButtonElement>(null)
@@ -77,15 +78,14 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
 
   const publish = useCallback((elapsed: number) => {
     const next = locate(elapsed)
-    const week = Math.floor(simulatedWeek(next, run.horizon))
-    const branchSearch = next.act === 2 && next.fraction < BRANCH_SEARCH_END
-    if (next.act !== shown.current.act || week !== shown.current.week || branchSearch !== shown.current.branchSearch) {
-      if (next.act === LAST_ACT && shown.current.act !== LAST_ACT) setMobileWorld(choiceIndex)
-      shown.current = { act: next.act, week, branchSearch }
+    const week = Math.floor(simulatedWeek(next, run.horizon, !!run.stress))
+    const compactWorld = compactChoice(next) > .5 ? choiceIndex : 0
+    if (next.act !== shown.current.act || week !== shown.current.week || compactWorld !== shown.current.compactWorld) {
+      shown.current = { act: next.act, week, compactWorld }
       setShown(shown.current)
     }
     if (elapsed >= FILM_END) setMode('manual')
-  }, [choiceIndex, run.horizon])
+  }, [choiceIndex, run.horizon, run.stress])
 
   useEffect(() => {
     const query = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -118,9 +118,9 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
   function replay() {
     setSelection(null)
     setExploring(false)
+    setMobileWorld(null)
     if (motionReduced) { choose(0); return }
     time.current = 0
-    setMobileWorld(0)
     setMode('playing')
     publish(0)
   }
@@ -134,7 +134,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
   function openInspection() {
     time.current = FILM_END
     setMode('manual')
-    setMobileWorld(choiceIndex)
+    setMobileWorld(null)
     setSelection(initialInspection(run))
     requestAnimationFrame(() => timeline.current?.focus())
   }
@@ -172,6 +172,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
   const recover = displayedPlans.some(({ plan }) => plan.plan.recover_slots)
 
   const inspectedCampus = inspection?.worlds[inspection.focus ?? choiceIndex]?.plan.plan.label
+  const activeMobileWorld = mobileWorld ?? compactWorld
   return <div className="campus-playback" data-act={ACTS[act].name} data-mode={mode} data-inspecting={!!inspection || undefined}>
     <header className="campus-topbar">
       <div><p><GitFork size={15} /> {inspection ? 'Campus inspection' : 'Simulation playback'}</p><h2>Parallel Futures</h2></div>
@@ -195,18 +196,18 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
       <div className="campus-viewport" data-split={act >= 2 || undefined} data-exploring={exploring || undefined}>
         <CampusDrawing departments={departments} run={run} time={time} mobileWorld={mobileWorld} inspection={inspection}
           exploring={exploring} playing={active && mode === 'playing' && !inspection && !exploring} onFrame={publish} />
-        {(exploring || branchSearch) && <FutureExplorer run={run} playback={!exploring} />}
-        {!exploring && !branchSearch && <div className="campus-annotation" role="status">
+        {exploring && <FutureExplorer run={run} />}
+        {!exploring && <div className="campus-annotation" role="status">
           {inspection?.focus === null ? <>
             <b className="campus-compare-wide">Compare the campus queues</b>
             <b className="campus-compare-compact">{inspectedCampus}</b>
           </> : <b>{inspection ? inspectedCampus :
             act === LAST_ACT ? qualified ? 'A future that meets the goal.' : 'The closest modeled result.' :
-              act === 5 && !run.stress ? 'Read the modeled horizon.' : ACTS[act].title}</b>}
+              act === 5 && !run.stress ? 'Read the modeled horizon.' :
+                act === 5 && week === 0 ? 'Return to the shared opening.' : ACTS[act].title}</b>}
           <span>{inspection?.label ?? (act < 2 ? 'Alderbridge University' :
             act < 4 ? 'Paired opening conditions' : act >= 5 && run.stress ? run.stress.label :
               run.reference?.label ?? 'Reference scenario')}{act >= 2 && act < 4 && run.opening !== null ? ' · ' + number.format(run.opening) + ' pending' : ''}</span>
-          {!inspection && act === 5 && run.stress && <span>Separate modeled future from the shared opening queue</span>}
         </div>}
         {!exploring && !inspection && act >= 4 && <div className="campus-week"><span>{week === 0 ? 'Opening' : 'Modeled week'}</span>
           <b>{String(week).padStart(2, '0')}<i> / {String(run.horizon).padStart(2, '0')}</i></b></div>}
@@ -214,13 +215,14 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
           onEmphasis={setEmphasized} onInspect={focusCampus} />}
         {!exploring && act !== 2 && <div className="campus-key" aria-label="Campus map legend">
           <span><i /> Referral flow</span><span><i /> Waiting density</span>
-          {(inspection || act >= 4) && <span><i /> Above opening queue</span>}
+          {(inspection || act >= 4) && <span data-key="overflow"><i /> Above opening queue</span>}
+          {act >= 1 && <span data-key="slots"><i /> Booked / unused slots · horizon</span>}
           {act >= 3 && staffed && <span data-key="capacity"><i /> Temporary capacity</span>}
-          {act >= 3 && recover && <span data-key="recovery"><i /> Recovered slot activity</span>}
+          {act >= 3 && recover && <span data-key="recovery"><i /> Slot recovery route</span>}
         </div>}
-        {!exploring && !branchSearch && !inspection && act >= 2 && run.worlds.length > 1 && <div className="campus-camera" role="group" aria-label="Focus a campus">
+        {!exploring && !inspection && act >= 2 && run.worlds.length > 1 && <div className="campus-camera" role="group" aria-label="Focus a campus">
           {run.worlds.map(({ plan }, index) => <button key={plan.plan.id} type="button" aria-label={'View ' + plan.plan.label}
-            aria-pressed={mobileWorld === index} onClick={() => setMobileWorld(index)}>{index === 0 ? 'No action' :
+            aria-pressed={activeMobileWorld === index} onClick={() => setMobileWorld(index)}>{index === 0 ? 'No action' :
               act >= 6 && plan === chosen ? qualified ? 'Qualified plan' : 'Closest plan' : 'Plan ' + index}</button>)}
         </div>}
       </div>
@@ -262,7 +264,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
           <span aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>{name}
         </button>)}
       </nav>}
-      <div className="campus-credits"><span>Conceptual campus · markers represent aggregate flows and queues</span>
+      <div className="campus-credits"><span>Conceptual campus · representative student agents show aggregate flows and queues</span>
         <span>{number.format(result.run_meta.actual_runs)} plan–future runs · {result.run_meta.status === 'partial' ? 'partial run' : 'computation complete'}</span></div>
     </div>
   </div>

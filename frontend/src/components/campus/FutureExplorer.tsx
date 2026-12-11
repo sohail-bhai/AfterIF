@@ -1,13 +1,12 @@
 import type { CSSProperties } from 'react'
 import { ArrowRight, GitFork, Landmark } from 'lucide-react'
 import { number } from '../../api'
-import { ACTS, BRANCH_SEARCH_END, type CampusRun } from './model'
+import type { CampusRun } from './model'
 
-export function FutureExplorer({ run, playback }: { run: CampusRun; playback: boolean }) {
+export function FutureExplorer({ run }: { run: CampusRun }) {
   const { run_meta: meta } = run.result
   const scenarios = run.result.baseline.scenarios
-  return <section className="screening-view" aria-label="Future Explorer" data-playback={playback || undefined}
-    style={playback ? { animationDuration: ACTS[2].duration * BRANCH_SEARCH_END + 'ms' } : undefined}>
+  return <section className="screening-view" aria-label="Future Explorer">
     <header className="screening-header">
       <div>
         <h3><GitFork size={21} aria-hidden="true" /> Future Explorer</h3>
@@ -27,7 +26,7 @@ export function FutureExplorer({ run, playback }: { run: CampusRun; playback: bo
           {run.searchGroups.map(({ label, color, marks }) => <li key={label} style={{ '--status-color': color } as CSSProperties}>
             <span className="screening-status"><b>{number.format(marks.length)}</b> {label}</span>
             <div className="screening-marks" aria-hidden="true">
-              {marks.map(({ name, featured }, i) => <span key={i} title={playback ? undefined : name}
+              {marks.map(({ name, featured }, i) => <span key={i} title={name}
                 data-featured={featured || undefined} />)}
             </div>
           </li>)}

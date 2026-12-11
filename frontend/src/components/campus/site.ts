@@ -1,5 +1,6 @@
 import type { Department, Plan } from '../../types'
-import { BRANCH_SEARCH_END, finalQueue, queueAt, simulatedWeek, type CampusRun, type Cursor, type InspectionFrame } from './model'
+import { ACT_STARTS, STRESS_REOPEN, compactChoice, displayedQueue, playbackSample, simulatedWeek,
+  type CampusRun, type Cursor, type InspectionFrame } from './model'
 
 type Point = readonly [number, number]
 type Building = { id: string; x: number; y: number; w: number; d: number; h: number; finish: keyof typeof FINISH; roof?: 'tower' | 'court' | 'ridge' }
@@ -26,9 +27,11 @@ const BUILDINGS: Building[] = [
   { id: 'wellbeing', x: 226, y: 211, w: 115, d: 75, h: 52, finish: 'clinic', roof: 'court' },
 ]
 const facilities = BUILDINGS.slice().sort((a, b) => a.x + a.w + a.y + a.d - b.x - b.w - b.y - b.d)
+const courtyardBack = facilities.filter(({ y }) => y < 300)
+const courtyardFront = facilities.filter(({ y }) => y >= 300)
 const CLINIC: Point = [269, 296]
 const INTAKE: Point = [181, 261]
-const QUEUE_START: Point = [201, 312]
+const QUEUE_ENTRY: Point = [196, 331]
 const SITE: Point[] = [[22, 0], [539, 0], [560, 21], [560, 411], [514, 460], [25, 460], [0, 435], [0, 22]]
 const walks: Point[][] = [
   [[55, 118], [365, 118], [365, 334], [459, 334]],
@@ -37,17 +40,16 @@ const walks: Point[][] = [
   [[365, 202], [481, 202], [481, 312]],
   [[181, 261], [181, 312], [288, 312], [288, 285]],
 ]
-const seats = Array.from({ length: 60 }, (_, i): Point => [
-  QUEUE_START[0] + (i % 12) * 11,
-  QUEUE_START[1] - 7 + Math.floor(i / 12) * 10,
-])
-const MARKERS = 46
+const MARKERS = 42
 const CACHED_W = 1000
 const CACHED_H = 565
 const CACHED_CENTER: Point = [500, 287]
 const OCHRE = '#efac79'
 const ACID = '#d9f9ac'
 const MINT = '#85deba'
+const BOOKED = ['#a9d8b8', '#739f8a', '#456c5d'] as const
+const UNLIT_STAFF = ['#79a998', '#527f72', '#395e54'] as const
+const LIT_STAFF = ['#a5ebc6', '#4eaf87', '#2d725b'] as const
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const clamp = (x: number) => Math.min(1, Math.max(0, x))
@@ -188,28 +190,57 @@ function image(ctx: CanvasRenderingContext2D, texture: HTMLCanvasElement) {
 function route(source: Building): Point[] {
   const x = source.x + source.w * .48
   const y = source.y + source.d + 8
-  return [[x, y], [x, y < 220 ? y + 14 : y - 11], [183, y < 220 ? y + 14 : y - 11], INTAKE, [181, 312], QUEUE_START, CLINIC]
+  return [[x, y], [x, y < 220 ? y + 14 : y - 11], [183, y < 220 ? y + 14 : y - 11], INTAKE, [181, 312], QUEUE_ENTRY]
 }
 
 const routes = BUILDINGS.map(route)
-const walkers = Array.from({ length: MARKERS }, (_, i) => {
-  const points = routes[(i * 7) % routes.length]
-  const lengths = points.slice(1).map(([x, y], index) => Math.hypot(x - points[index][0], y - points[index][1]))
-  return { points, lengths, distance: lengths.reduce((sum, n) => sum + n, 0), offset: (i * .6180339) % 1, pace: .11 + (i % 9) * .011 }
-})
-
-function along(walker: typeof walkers[number], fraction: number) {
-  let distance = walker.distance * fraction
-  for (let i = 0; i < walker.lengths.length; i++) {
-    const length = walker.lengths[i]
-    if (distance <= length && length > 0) {
-      const t = distance / length
-      return project(lerp(walker.points[i][0], walker.points[i + 1][0], t),
-        lerp(walker.points[i][1], walker.points[i + 1][1], t), 3)
-    }
-    distance -= length
+function track(points: Point[]) {
+  const projected = points.map(([x, y]) => project(x, y, 2))
+  const stops = [0]
+  for (let i = 1; i < projected.length; i++) {
+    stops.push(stops[i - 1] + Math.hypot(projected[i][0] - projected[i - 1][0], projected[i][1] - projected[i - 1][1]))
   }
-  return project(...CLINIC, 3)
+  return { points: projected, stops, distance: stops[stops.length - 1] }
+}
+
+type Track = ReturnType<typeof track>
+const referralTracks = routes.map(track)
+const queueTrack = track([
+  CLINIC, [269, 302], [213, 302], [200, 310], [214, 318], [322, 318],
+  [333, 326], [322, 334], [273, 334], [266, 429], [281, 444], [436, 444],
+])
+const appointmentTrack = track([CLINIC, [319, 293], [338, 301], [412, 301], [414, 350], [428, 362], [510, 362]])
+const recoveryTrack = track([[483, 414], [429, 414], [418, 399], [406, 349], [402, 319], [370, 319], [339, 308], [287, 299]])
+const perimeter = [...SITE, SITE[0]].map(([x, y]) => project(x, y))
+const walkers = Array.from({ length: MARKERS }, (_, i) => ({
+  path: referralTracks[(i * 7) % referralTracks.length], offset: (i * .6180339) % 1, pace: .18 + (i % 9) * .018,
+}))
+
+function along(path: Track, fraction: number): Point {
+  const distance = path.distance * clamp(fraction)
+  for (let i = 1; i < path.stops.length; i++) {
+    const end = path.stops[i]
+    const start = path.stops[i - 1]
+    if (end < distance || end === start) continue
+    const t = (distance - start) / (end - start)
+    return [lerp(path.points[i - 1][0], path.points[i][0], t), lerp(path.points[i - 1][1], path.points[i][1], t)]
+  }
+  return path.points[path.points.length - 1]
+}
+
+function ribbon(ctx: CanvasRenderingContext2D, path: Track, from: number, to: number, fill: string, width: number) {
+  if (to <= from) return
+  ctx.beginPath()
+  ctx.moveTo(...along(path, from))
+  for (let i = 1; i < path.stops.length - 1; i++) {
+    if (path.stops[i] > from * path.distance && path.stops[i] < to * path.distance) ctx.lineTo(...path.points[i])
+  }
+  ctx.lineTo(...along(path, to))
+  ctx.strokeStyle = fill
+  ctx.lineWidth = width
+  ctx.lineJoin = 'round'
+  ctx.lineCap = 'round'
+  ctx.stroke()
 }
 
 function dot(ctx: CanvasRenderingContext2D, [x, y]: Point, radius: number, color: string) {
@@ -219,45 +250,107 @@ function dot(ctx: CanvasRenderingContext2D, [x, y]: Point, radius: number, color
   ctx.fill()
 }
 
+function student(ctx: CanvasRenderingContext2D, [x, y]: Point, color: string, size: number) {
+  dot(ctx, [x + 1, y], 3.8 * size, '#132720b0')
+  ctx.fillStyle = color
+  ctx.fillRect(x - 2.5 * size, y - 6.5 * size, 5 * size, 6.5 * size)
+  dot(ctx, [x, y - 8.3 * size], 2.65 * size, '#e5eac8')
+}
+
 function referralFlow(ctx: CanvasRenderingContext2D, cursor: Cursor, amount: number) {
   const opacity = ctx.globalAlpha
-  const flowing = Math.floor(MARKERS * amount)
+  const flowing = MARKERS * clamp(amount)
+  const elapsed = Math.max(0, (cursor.time - ACT_STARTS[1]) / 1000)
   for (let i = 0; i < flowing; i++) {
     const walker = walkers[i]
-    const path = (walker.offset + cursor.time / 1000 * walker.pace) % 1
-    const at = along(walker, path)
-    ctx.globalAlpha = opacity * (.64 + .36 * Math.sin(path * Math.PI))
-    dot(ctx, at, i % 4 === 0 ? 3.6 : 2.55, i % 4 === 0 ? '#e5fae6' : MINT)
+    const phase = (walker.offset + elapsed * walker.pace) % 1
+    ctx.globalAlpha = opacity * clamp(flowing - i) * Math.sin(phase * Math.PI)
+    student(ctx, along(walker.path, phase), '#9cddcc', i % 4 === 0 ? 1.18 : .87)
   }
   ctx.globalAlpha = opacity
 }
 
-function waitingQueue(ctx: CanvasRenderingContext2D, density: number, pressure: boolean) {
+function queueFloor(ctx: CanvasRenderingContext2D, opening: number) {
+  groundRect(ctx, 188, 290, 154, 63, '#92b99629', '#8db9a369')
+  ribbon(ctx, queueTrack, 0, opening, '#10201ec7', 26)
+  ribbon(ctx, queueTrack, 0, opening, '#9cb9a36e', 19)
+  ribbon(ctx, queueTrack, 0, opening, '#213731', 15)
+}
+
+function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: number, elapsedWeeks: number, throughput: number) {
   const opacity = ctx.globalAlpha
-  const visible = clamp(density) * seats.length
-  if (visible > 0) groundRect(ctx, 194, 298, 138, 53, pressure ? '#9f5d4244' : '#a8c27135')
-  for (let i = 0; i < visible; i++) {
-    ctx.globalAlpha = opacity * clamp(visible - i)
-    const marker = project(...seats[i], 5)
-    dot(ctx, marker, 5.6, pressure ? '#38221c' : '#253729')
-    dot(ctx, marker, 4.35, pressure ? OCHRE : ACID)
+  const fill = clamp(density)
+  const pressure = ease((fill - opening) * 3)
+  if (pressure > 0) {
+    ctx.globalAlpha = opacity * pressure
+    groundRect(ctx, 189, 293, 152, 60, '#b4744d67', '#dba674a3')
+    ctx.globalAlpha = opacity
+  }
+  ribbon(ctx, queueTrack, 0, fill, '#142820', 25)
+  ribbon(ctx, queueTrack, 0, fill, '#adc68d', 18)
+  ribbon(ctx, queueTrack, opening, fill, '#412d24', 27)
+  ribbon(ctx, queueTrack, opening, fill, '#edac75', 20)
+
+  const crowd = 39
+  const visible = fill * crowd
+  const step = (elapsedWeeks * clamp(throughput) * 1.9) % 1
+  for (let i = 0; i < visible + step; i++) {
+    const offset = i + .35 - step
+    if (offset <= 0 || offset >= visible) continue
+    const position = offset / crowd
+    ctx.globalAlpha = opacity * Math.min(clamp(offset * 2), clamp((visible - offset) * 1.8))
+    student(ctx, along(queueTrack, position), position > opening ? '#743f33' : '#355b46', .86)
   }
   ctx.globalAlpha = opacity
 }
 
-function activate(ctx: CanvasRenderingContext2D, plan: Plan, t: number, week: number | undefined) {
-  if (plan.temporary_staff && (week === undefined || week > (plan.staffing_lead_weeks ?? plan.lead_weeks))) {
-    groundRect(ctx, 341, 230, 73, 58, '#60c49853', '#95d9b0')
-    block(ctx, 346, 234, 63, 50, 28 * t, ['#9fedc0', '#4b9c7c', '#306653'], 1)
-    for (let i = 0; i < Math.min(plan.temporary_staff, 12); i++) {
-      dot(ctx, project(355 + 9 * (i % 5), 266 - 8 * Math.floor(i / 5), 30 * t), 4.5, '#eeffe1')
-    }
+function appointmentWalk(ctx: CanvasRenderingContext2D, served: number, time: number) {
+  ribbon(ctx, appointmentTrack, 0, 1, '#152a23', 16)
+  ribbon(ctx, appointmentTrack, 0, 1, '#8dd7b49e', 3)
+  const opacity = ctx.globalAlpha
+  const traffic = clamp(served) * 11
+  for (let i = 0; i < traffic; i++) {
+    const progress = (i * .157 + time * .53) % 1
+    ctx.globalAlpha = opacity * clamp(traffic - i) * Math.sin(progress * Math.PI)
+    student(ctx, along(appointmentTrack, progress), '#d2ed95', .96)
   }
-  // The simulator enables cancellation recovery after the first week.
-  if (plan.recover_slots && (week === undefined || week > 1)) for (let i = 0; i < 4; i++) {
-    const x = 345 + i * 17
-    groundRect(ctx, x, 292, 13, 20, '#d8efa5', '#f0ffcd')
-    line(ctx, [project(x + 3, 301), project(x + 6, 306), project(x + 10, 298)], '#385f38', 2.0)
+  ctx.globalAlpha = opacity
+}
+
+function appointmentBays(ctx: CanvasRenderingContext2D, slots: number, unused: number) {
+  const opacity = ctx.globalAlpha
+  const count = 12
+  const staffed = clamp(slots) * count
+  const booked = Math.max(0, staffed - clamp(unused) * count)
+  block(ctx, 423, 366, 102, 43, 3, ['#425e50', '#354d43', '#283e34'])
+  for (let i = 0; i < count; i++) {
+    const x = 429 + (i % 6) * 15
+    const y = 372 + Math.floor(i / 6) * 17
+    groundRect(ctx, x, y, 12, 13, '#273931')
+    ctx.globalAlpha = opacity * clamp(staffed - i)
+    groundRect(ctx, x, y, 12, 13, '#29493e', '#a9d8b8')
+    ctx.globalAlpha = opacity * clamp(booked - i)
+    if (booked > i) block(ctx, x, y, 12, 13, 4, BOOKED)
+    ctx.globalAlpha = opacity
+  }
+}
+
+function activate(ctx: CanvasRenderingContext2D, plan: Plan, t: number, week: number) {
+  const opacity = ctx.globalAlpha
+  if (plan.temporary_staff) {
+    const open = ease(week - (plan.staffing_lead_weeks ?? plan.lead_weeks))
+    const height = 36 * t
+    groundRect(ctx, 341, 230, 77, 58, '#5ed6a648', '#98d7b0')
+    block(ctx, 346, 234, 67, 50, height, UNLIT_STAFF, 1)
+    if (open > .01) {
+      ctx.globalAlpha = opacity * open
+      block(ctx, 346, 234, 67, 50, height, LIT_STAFF, 1)
+      ctx.globalAlpha = opacity
+    }
+    line(ctx, [project(352, 272, height), project(406, 272, height)], open > .5 ? '#def2ae' : '#a9c4ad', 4)
+    for (let i = 0; i < Math.min(plan.temporary_staff, 12); i++) {
+      dot(ctx, project(356 + 10 * (i % 5), 258 - 9 * Math.floor(i / 5), height + 2), 4.4, open > .5 ? '#efffdb' : '#b6cbb3')
+    }
   }
   if (plan.expedite_intake) {
     line(ctx, [project(151, 245), project(...INTAKE), project(200, 283), project(...CLINIC)], '#9be6da', 4 * t)
@@ -265,19 +358,68 @@ function activate(ctx: CanvasRenderingContext2D, plan: Plan, t: number, week: nu
   }
 }
 
-function wellbeingLabel(ctx: CanvasRenderingContext2D, scale: number) {
+function slotRecovery(ctx: CanvasRenderingContext2D, setup: number, week: number, time: number) {
+  const open = ease(week - 1)
+  const opacity = ctx.globalAlpha
+  ribbon(ctx, recoveryTrack, 0, setup, '#233526', 13)
+  ribbon(ctx, recoveryTrack, 0, setup, '#a6b983', 4)
+  if (open > .01) {
+    ctx.globalAlpha = opacity * open
+    ribbon(ctx, recoveryTrack, 0, 1, '#d9f9ac', 7)
+    const position = (time * .8) % 1
+    ribbon(ctx, recoveryTrack, Math.max(0, position - .15), position, '#f5ffdd', 10)
+    ctx.globalAlpha = opacity
+  }
+  block(ctx, 478, 407, 20, 18, 8 * setup, open > .5 ? LIT_STAFF : UNLIT_STAFF)
+  const mark = project(488, 416, 8 * setup + .6)
+  line(ctx, [[mark[0] + 4, mark[1] - 4], [mark[0] - 3, mark[1] - 4],
+    [mark[0] - 6, mark[1]], [mark[0] - 3, mark[1] + 4]], ACID, 3.2)
+}
+
+type ScreeningStatus = 'qualified' | 'failed'
+
+function siteLighting(ctx: CanvasRenderingContext2D, amount: number, status: ScreeningStatus | undefined, screen: number) {
+  const opacity = ctx.globalAlpha
+  ctx.globalAlpha = opacity * amount
+  groundRect(ctx, 211, 199, 145, 97, '#bbdea022', '#bbdea0a8')
+  if (status) {
+    ctx.save()
+    ctx.globalAlpha = opacity * screen
+    if (status === 'failed') ctx.setLineDash([9, 7])
+    line(ctx, perimeter, status === 'qualified' ? '#c5e9a3' : OCHRE, 4.6)
+    ctx.restore()
+  }
+  ctx.globalAlpha = opacity
+}
+
+function wellbeingLabel(ctx: CanvasRenderingContext2D, scale: number, status?: ScreeningStatus, failedCheck?: string) {
   const [x, roof] = project(286, 248, 74)
   const y = roof - 27
   const fontSize = Math.max(14, 11 / scale)
   ctx.textAlign = 'center'
   ctx.font = '650 ' + fontSize + 'px Inter Variable, sans-serif'
-  const width = ctx.measureText('Wellbeing centre').width + 20
+  const label = status === 'qualified' ? 'Qualified plan' : failedCheck && status === 'failed' ? failedCheck + ' check failed' : 'Wellbeing centre'
+  const width = ctx.measureText(label).width + (status ? fontSize * 1.3 : 0) + 20
   line(ctx, [[x, roof + 8], [x, y + 3]], '#cdeab6d9', 2)
   dot(ctx, [x, roof + 8], 4, ACID)
   ctx.fillStyle = '#15221cf2'
   ctx.fillRect(x - width / 2, y - fontSize - 2, width, fontSize + 9)
   ctx.fillStyle = '#e6f5d3'
-  ctx.fillText('Wellbeing centre', x, y)
+  ctx.fillText(label, x + (status ? fontSize * .58 : 0), y)
+  if (status) {
+    const markX = x - width / 2 + 10 + fontSize * .40
+    const markY = y - fontSize * .34
+    const unit = fontSize * .40
+    if (status === 'qualified') {
+      dot(ctx, [markX, markY], unit, ACID)
+      line(ctx, [[markX - unit * .47, markY], [markX - unit * .12, markY + unit * .34],
+        [markX + unit * .5, markY - unit * .36]], '#22382b', 2)
+    } else {
+      shape(ctx, [[markX, markY - unit], [markX + unit, markY + unit], [markX - unit, markY + unit]], OCHRE)
+      line(ctx, [[markX, markY - unit * .30], [markX, markY + unit * .30]], '#36241b', 2.4)
+      dot(ctx, [markX, markY + unit * .64], 1.2, '#36241b')
+    }
+  }
 }
 
 function overlayRoutes(ctx: CanvasRenderingContext2D, t: number) {
@@ -298,7 +440,8 @@ function drawNames(ctx: CanvasRenderingContext2D, departments: Department[], amo
   const sorted = [...facilities].sort((a, b) => +(b.id === 'wellbeing') - +(a.id === 'wellbeing') ||
     depth([a.x, a.y]) - depth([b.x, b.y]))
   for (const [i, b] of sorted.entries()) {
-    const tag = b.id === 'wellbeing' ? 'Wellbeing centre' : departments.find(({ id }) => id === b.id)?.name
+    if (b.id === 'wellbeing') continue
+    const tag = departments.find(({ id }) => id === b.id)?.name
       .replace(' Advising', '').replace(' Student Support', '')
     if (!tag) continue
     const visibility = ease((amount - i * .048) / .18)
@@ -322,7 +465,7 @@ type PaintOptions = {
   height: number
   cursor: Cursor
   run?: CampusRun
-  mobileWorld: number
+  mobileWorld: number | null
   inspection?: InspectionFrame
   previewPair?: boolean
   previewProgress?: number
@@ -331,6 +474,7 @@ type PaintOptions = {
 
 let terrainTile: HTMLCanvasElement | undefined
 let structureTile: HTMLCanvasElement | undefined
+let courtyardTiles: { back: HTMLCanvasElement; front: HTMLCanvasElement } | undefined
 
 export function campusPainter(ctx: CanvasRenderingContext2D, departments: Department[]) {
   const terrain = terrainTile ??= makeTile(base)
@@ -341,57 +485,64 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
     ctx.clearRect(0, 0, width, height)
     const { act, fraction } = cursor
     if (exploring) return
-    const searchOpacity = run && !inspection && act === 2 ?
-      ease(fraction / .13) * (1 - ease((fraction - .33) / (BRANCH_SEARCH_END - .33))) : 0
+    const film = !!run && !inspection
     const mobile = width < 660
     const worlds = inspection?.worlds.length ?? run?.worlds.length ?? (previewPair ? 2 : 1)
-    const branching = !!previewPair || !!inspection || !!run && act >= 2
-    const fork = previewPair || inspection ? 1 : act < 2 ? 0 : act === 2 ? ease((fraction - .26) / .67) : 1
+    const branching = !!previewPair || !!inspection || film && act >= 2
+    const fork = previewPair || inspection ? 1 : act < 2 ? 0 : act === 2 ? ease((fraction - .05) / .85) : 1
     const solo = !!inspection && (mobile || inspection.focus !== null)
-    const soloIndex = inspection?.focus ?? Math.min(mobileWorld, worlds - 1)
-    const narrowPlayback = mobile && !previewPair
     const choiceIndex = run?.worlds.findIndex(({ plan }) => plan === run.choice) ?? -1
-    const focus = !inspection && act === 7 && choiceIndex >= 0 ? ease(fraction / .85) : 0
-    const large = Math.min(width * (mobile ? .96 : .69) / 880, height * .9 / 495)
-    const paired = narrowPlayback ? large : Math.min((width - 30) / worlds / 865, height * (inspection ? .73 : .68) / 495)
+    const compactIndex = mobileWorld ?? Math.max(0, choiceIndex)
+    const soloIndex = inspection?.focus ?? Math.min(compactIndex, worlds - 1)
+    const focus = film && act === 7 && choiceIndex >= 0 && (!mobile || compactIndex === choiceIndex) ? ease(fraction / .94) : 0
+    const large = Math.min(width * (mobile ? film ? .925 : .96 : film ? .82 : .69) / 880, height * (film ? .95 : .90) / 495)
+    const paired = Math.min((width - 30) / worlds / (film ? 870 : 865), height * (film ? .77 : inspection ? .73 : .68) / 495)
     const centerX = width / 2
-    const centerY = height * (inspection && !solo ? .51 : .55)
-    if (branching && !solo && !narrowPlayback && worlds > 1) {
-      const spacing = (width - 28) / worlds
+    const centerY = height * (inspection && !solo ? .51 : film ? mobile ? .445 : .555 : .55)
+    const spacing = (width - 28) / worlds
+    const mapX = (index: number) => centerX + (index - (worlds - 1) / 2) * spacing * fork
+    const mapY = (index: number) => centerY + (index % 2 ? -12 : 5) * fork
+    const approach = film ? .91 + .09 * ease(cursor.time / ACT_STARTS[2]) : 1
+    const sceneScale = solo ? large : lerp(large * approach, paired, fork)
+    const compactZoom = act === 2 ? mobileWorld === null ? 0 : fork : act === 3 ? ease(fraction / .43) : 1
+    const mobileFocus = film && mobile && branching ? compactZoom : 0
+    const compactPan = mobileWorld === null ? ease(compactChoice(cursor)) : 1
+    const detailed = Math.min(large * 1.22, (width - 27) / 880, height * .98 / 495)
+    const scale = lerp(lerp(sceneScale, large, mobileFocus), detailed, focus)
+    const zoom = scale / sceneScale
+    const cameraX = lerp(lerp(centerX, lerp(mapX(0), mapX(compactIndex), compactPan), mobileFocus), mapX(choiceIndex), focus)
+    const cameraY = lerp(lerp(centerY, lerp(mapY(0), mapY(compactIndex), compactPan), mobileFocus), mapY(choiceIndex), focus)
+    const screen = film ? act === 6 ? ease(fraction / .59) : act > 6 ? 1 : 0 : 0
+    const seconds = cursor.time / 1000
+    if (branching && !solo && worlds > 1 && mobileFocus < .96) {
       ctx.save()
-      ctx.globalAlpha = fork * (1 - focus * .87)
-      ctx.setLineDash([2, 5])
+      ctx.globalAlpha = fork * (1 - focus) * (1 - mobileFocus)
+      ctx.setLineDash([3, 6])
       for (let i = 0; i < worlds; i++) {
-        const x = centerX + (i - (worlds - 1) / 2) * spacing
-        const end = lerp(centerX, x, fork)
-        line(ctx, [[centerX, height * .11], [centerX, height * .16], [end, height * .24], [end, height * .34]], '#a3c1977d', 1)
-        dot(ctx, [end, height * .24], 2.3, ACID)
+        const end = centerX + (mapX(i) - cameraX) * zoom
+        line(ctx, [[centerX, height * .12], [centerX, height * .17], [end, height * .24], [end, height * .41]], '#b9d5a995', 1.35)
+        dot(ctx, [end, height * .24], 2.5, ACID)
       }
       ctx.restore()
     }
 
+    const week = run ? simulatedWeek(cursor, run.horizon, !!run.stress) : 0
+    const reopen = film && run?.stress && act === 5 ? 1 - ease(fraction / STRESS_REOPEN) : 0
+    const operationsWeek = inspection?.week ?? lerp(week, run?.horizon ?? week, reopen)
     function island(index: number) {
       const world = run?.worlds[index]
       const examined = inspection?.worlds[index]
       if (solo && index !== soloIndex) return
-      const shift = index - (worlds - 1) / 2
-      const selected = choiceIndex === index
-      const current = index === mobileWorld
-      const fadeOthers = selected ? 1 : 1 - focus * .83
-      const worldOpacity = !inspection && act >= 6 && index > 0 && world?.failed.length && (!selected || act === 6) ? .47 : 1
-      const opacity = (index === 0 || narrowPlayback ? 1 : Math.max(.025, fork)) * fadeOthers * worldOpacity * (1 - searchOpacity * .76)
-      const targetX = narrowPlayback ? centerX + (index - mobileWorld) * width * .97 : centerX + shift * (width - 28) / worlds
-      const targetY = centerY + (index % 2 ? -12 : 5)
-      const x = solo ? centerX : lerp(lerp(centerX, targetX, fork), centerX, selected ? focus : 0)
-      const y = solo ? centerY : lerp(lerp(centerY, targetY, fork), height * .55, selected ? focus : 0)
-      const scale = solo ? large : lerp(lerp(large, paired, fork), Math.min(large, paired * 1.36), !mobile && selected ? focus : 0)
-      if (scale <= 0 || opacity < .03 || (!solo && narrowPlayback && !current && fork > .82)) return
+      const fadeOthers = choiceIndex === index ? 1 : 1 - focus * .93
+      const opacity = (index === 0 ? 1 : ease((fork - .10) / .65)) * fadeOthers
+      const x = solo ? centerX : centerX + (mapX(index) - cameraX) * zoom
+      const y = solo ? centerY : centerY + (mapY(index) - cameraY) * zoom
+      if (scale <= 0 || opacity < .02 || x + scale * 460 < 0 || x - scale * 460 > width) return
       ctx.save()
       ctx.globalAlpha = opacity
       ctx.translate(x, y)
       ctx.scale(scale, scale)
-      const build = previewProgress !== undefined ? ease((previewProgress - .13) / .65) :
-        run && act === 0 ? ease(fraction * 1.35) : 1
+      const build = previewProgress === undefined ? 1 : ease((previewProgress - .13) / .65)
       ctx.globalAlpha = opacity * ease(.16 + build * 2)
       image(ctx, terrain)
       if (build < .985) {
@@ -402,46 +553,68 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
         for (let n = 25; n < 438; n += 29) line(ctx, [project(8, n), project(535, n)], '#b3dac08f', 1)
       }
       ctx.globalAlpha = opacity
+      const failedCheck = index > 0 ? world?.failed[0]?.name : undefined
+      const qualified = index > 0 && world?.plan.eligible && run?.result.run_meta.status === 'complete'
+      const status: ScreeningStatus | undefined = screen > .02 ? qualified ? 'qualified' : failedCheck ? 'failed' : undefined : undefined
+      if (run) siteLighting(ctx, film ? .66 + .34 * focus : .72, status, screen)
 
       if (previewProgress !== undefined && previewProgress < .86) {
         ctx.globalAlpha = opacity * ease(previewProgress * 6) * (1 - ease((previewProgress - .4) / .46))
         overlayRoutes(ctx, ease(previewProgress * 2.7))
         ctx.globalAlpha = opacity
       } else if (run && act >= 1) overlayRoutes(ctx, act === 1 ? fraction * 1.9 : 1)
-      let activation = 0
-      let density = 0
-      let pressured = false
-      if (inspection && examined) {
-        activation = index > 0 && inspection.week > 0 ? 1 : 0
-        density = (examined.pending ?? 0) / inspection.maximum
-        pressured = examined.pending !== null && inspection.opening !== null && examined.pending > inspection.opening
-        if (examined.pending !== null) referralFlow(ctx, cursor, .48)
-      } else if (run && world && act >= 1) {
-        const week = simulatedWeek(cursor, run.horizon)
-        const steady = act < 4 ? run.opening : act === 4 ?
-          (week === run.horizon ? finalQueue(world.reference, run.horizon) : queueAt(world.reference?.queue, week, run.opening)) :
-          finalQueue(world.reference, run.horizon)
-        const stressed = finalQueue(world.stress, run.horizon)
-        const blend = act === 5 ? ease(fraction * 1.54) : act > 5 ? 1 : 0
-        const pending = act >= 5 && run.stress ?
-          (steady !== null && stressed !== null ? lerp(steady, stressed, blend) : stressed) : steady
-        const arrival = act === 1 ? ease((fraction - .1) * 1.3) : 1
-        pressured = pending !== null && run.opening !== null && pending > run.opening
-        activation = act >= 3 && index > 0 ? act === 3 ? ease(fraction) : 1 : 0
-        density = (pending ?? 0) / run.maximum * arrival
-        referralFlow(ctx, cursor, arrival * (branching ? .62 : 1))
+      const sample = inspection ? examined?.sample : run && world ? playbackSample(run, world, act) : undefined
+      const attendance = film && act < 3 ? run?.reference?.outcome : sample?.outcome
+      const arrival = inspection || act > 1 ? 1 : act === 1 ? ease(fraction * 1.45) : 0
+      if (run && arrival > 0 && attendance) {
+        const arrivals = lerp(attendance.arrivals, world?.reference?.outcome.arrivals ?? attendance.arrivals, reopen)
+        referralFlow(ctx, cursor, arrival * arrivals / run.maximumArrivals * lerp(1, .78, fork))
       }
+      const courtyard = run && world && arrival > 0 ? courtyardTiles ??= {
+        back: makeTile((target) => courtyardBack.forEach((b) => building(target, b, 1))),
+        front: makeTile((target) => courtyardFront.forEach((b) => building(target, b, 1))),
+      } : undefined
       if (build < .985) {
         for (const [i, b] of facilities.entries()) building(ctx, b, ease((build - i * .038) / .44))
-      } else image(ctx, structures)
-      if (density) waitingQueue(ctx, density, pressured)
-      const plan = examined?.plan.plan ?? world?.plan.plan
-      if (activation > 0 && plan) activate(ctx, plan, activation, inspection?.week)
-      if (inspection || act === 3 || (act === 7 && index === choiceIndex) || (!run && !previewPair)) {
-        if (previewProgress !== undefined) ctx.globalAlpha = opacity * ease((previewProgress - .62) / .32)
-        wellbeingLabel(ctx, scale)
+      } else image(ctx, courtyard?.back ?? structures)
+      if (run && world && courtyard) {
+        const cap = inspection?.maximum ?? run.maximum
+        const opening = (run.opening ?? cap) / cap
+        const pending = inspection ? examined?.pending ?? null : displayedQueue(run, world, act, week)
+        const referenceEnd = reopen > 0 ? displayedQueue(run, world, 4, run.horizon) : null
+        const visualPending = referenceEnd === null || pending === null ? pending : lerp(pending, referenceEnd, reopen)
+        ctx.globalAlpha = opacity * arrival
+        queueFloor(ctx, opening)
+        const activation = inspection || act > 3 ? 1 : act === 3 ? ease(fraction / .88) : 0
+        const referenceOutcome = film && act <= 3 ? run.reference?.outcome : world.reference?.outcome
+        const referenceMix = film && act <= 3 ? 1 - activation : reopen
+        const throughput = attendance ? lerp(attendance.served, referenceOutcome?.served ?? attendance.served, referenceMix) / run.maximumSlots : 0
+        if (visualPending !== null) waitingQueue(ctx, visualPending / cap * arrival, opening, inspection ? 0 : operationsWeek, throughput)
+        if (attendance) {
+          const traffic = inspection ? throughput : throughput * ease(operationsWeek * 2)
+          appointmentWalk(ctx, traffic, inspection ? 0 : seconds)
+        }
+        const plan = examined?.plan.plan ?? world.plan.plan
+        if (activation > 0 && index > 0) {
+          ctx.globalAlpha = opacity * activation
+          activate(ctx, plan, activation, operationsWeek)
+          if (plan.recover_slots) slotRecovery(ctx, activation, operationsWeek, inspection ? .83 : seconds)
+        }
+        ctx.globalAlpha = opacity
+        image(ctx, courtyard.front)
+        if (attendance) {
+          const slots = lerp(attendance.available_slots, referenceOutcome?.available_slots ?? attendance.available_slots, referenceMix)
+          const unused = lerp(attendance.unused_slots, referenceOutcome?.unused_slots ?? attendance.unused_slots, referenceMix)
+          ctx.globalAlpha = opacity * arrival
+          appointmentBays(ctx, slots / run.maximumSlots, unused / run.maximumSlots)
+          ctx.globalAlpha = opacity
+        }
       }
-      if (!branching && run) drawNames(ctx, departments, act === 0 ? fraction * 1.4 : 1, scale)
+      if (run || !previewPair) {
+        if (previewProgress !== undefined) ctx.globalAlpha = opacity * ease((previewProgress - .62) / .32)
+        wellbeingLabel(ctx, scale, screen > .45 ? status : undefined, failedCheck)
+      }
+      if (film && !branching) drawNames(ctx, departments, act === 0 ? fraction * 1.65 : 1, scale)
       ctx.restore()
     }
 

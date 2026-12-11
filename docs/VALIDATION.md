@@ -1,5 +1,18 @@
 # Validation · 11 December 2026
 
+## Cinematic Parallel Futures
+
+The seed-74 synthetic case completed 158 plan–future runs. All three campuses opened with 516 pending referrals. Under Demand +20%, the final modeled queues were 1,039.8 with no action, 432 with four temporary staff plus slot recovery, and 464 with four temporary staff alone. The staffing-only plan failed the Resilience check. Staffing plus slot recovery qualified in the completed run.
+
+| Check | Result |
+| --- | --- |
+| Recorded playback | Reviewed the populated campus, the unobstructed camera pullback, staffing and recovery activation, the return to the shared opening under stress, and the guardrail reveal and final zoom. The forecourt shows queue overflow and booked and unused slots across the full horizon. Both the 18.2-second desktop recording at 1440 × 900 and the 18.0-second phone recording at 390 × 844 passed full decode at 25 fps. |
+| Browser regression | All 16 Edge tests passed. The walkthrough reached Decide in 14.3 seconds. Coverage includes pause and replay, reduced motion, mobile camera selection changing the rendered campus, inspection and scenario switching, Classic view, and local approval. The playback checks use saved weekly queue points and verify the selection of a higher-demand scenario. |
+| Layout and frame pacing | Checked the expanded lab at 1920 × 1080 and 1366 × 768 with all stages fitting the dialog. At 390 × 844 the stage changes kept the canvas in place, with the readouts reachable by scrolling. A separate 1366 × 768 Edge run sampled 2,208 animation frame intervals at 6.9 ms median, 7.1 ms p95, and 13.8 ms maximum. |
+| Production build and backend | TypeScript, Vite, Ruff and all 33 backend tests passed. The backend suite emitted the existing Starlette TestClient deprecation warning. |
+
+The browser captures used one simulation job each with localhost-only traffic and zero console errors. The WebM recordings and timing data are in `.afterif/cinematic-futures/`.
+
 ## Final UI/UX finishing pass
 
 The prepared case showed 18 evaluated interventions, one exclusion before simulation, one qualifying intervention, two named conditions and 10 sampled futures. The 158 completed plan–future runs used the seed-74 synthetic dataset. The featured worlds shared an opening queue of 516. Four temporary staff plus slot recovery projected an 18.5-day final-period median versus 37.4 days with no action.

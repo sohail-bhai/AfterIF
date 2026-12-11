@@ -1,5 +1,20 @@
 # Validation · 11 December 2026
 
+## Final UI/UX finishing pass
+
+The prepared case showed 18 evaluated interventions, one exclusion before simulation, one qualifying intervention, two named conditions and 10 sampled futures. The 158 completed plan–future runs used the seed-74 synthetic dataset. The featured worlds shared an opening queue of 516. Four temporary staff plus slot recovery projected an 18.5-day final-period median versus 37.4 days with no action.
+
+| Check | Result |
+| --- | --- |
+| Build and backend | TypeScript, the production Vite build, Ruff and all 33 backend tests passed. The backend suite emitted the existing Starlette TestClient deprecation warning. |
+| Browser regression | All 16 Edge tests passed. Coverage includes the first-visit and reduced-motion entrance, receipt-linked figures, investigation context after navigation, scenario segments, keyboard scrub and week buttons, campus highlighting, alternative selection, report handoffs, classic rendering and local approval. |
+| Responsive review | Checked 1920 × 1080, 1440 × 900, 1366 × 768 and 390 × 844. The expanded desktop lab fit at all three desktop sizes. At 390 × 844, the planning action and week transport were visible on entry. The animated Branch preview and Comparison options fit their containers. |
+| Recorded motion | Reviewed the homepage assembly, screening-to-campus reveal, scenario change and both report handoffs. Edge reported three ready shared-layout snapshots. The 30.7-second, 1440 × 900 recording passed full decode at 25 fps. The full browser walkthrough reached Decide 14.1 seconds after Assemble. |
+| Frame pacing | A separate 1366 × 768 Edge run captured 1,951 animation frame intervals. Median 6.9 ms, p95 7.1 ms and maximum 20.8 ms. |
+| Fresh install and offline journey | Extracted the source into a fresh Windows directory and ran `.\scripts\start.ps1 -Setup -Port 8812`. The script installed the pinned dependencies, built the frontend and seeded a fresh database. With browser traffic restricted to localhost, the journey covered the investigation and chart, one explicit simulation job, scenario and week inspection, both reports and a local approval that survived reload. |
+
+The source-only archive includes the setup script, lockfiles, synthetic seed generator, documentation and tests. The latest screenshots, recording and verification data are kept locally in `.afterif/final-ui/latest/`.
+
 ## Interactive campus and Future Explorer
 
 Open **Inspect futures** from Decide to scrub through saved weeks, switch scenarios and focus an evaluated intervention. The campus, exact pending counts and chart use the same weekly snapshot. Normal and Demand +20% are separate modeled futures from the same opening queue. The inspected intervention carries into CrashTest and the executive decision brief.

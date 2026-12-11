@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import type { Department } from '../../types'
-import { FILM_END, locate, type CampusRun, type InspectionFrame } from './model'
+import { FILM_END, PREVIEW_ENTRANCE_MS, locate, type CampusRun, type InspectionFrame } from './model'
 import { campusPainter } from './site'
 
 type DrawProps = {
@@ -11,14 +11,15 @@ type DrawProps = {
   mobileWorld?: number
   inspection?: InspectionFrame
   previewPair?: boolean
+  previewEntrance?: boolean
   exploring?: boolean
   onFrame?: (time: number) => void
 }
 
-export function CampusDrawing({ departments, run, time, playing, mobileWorld = 0, inspection, previewPair, exploring, onFrame }: DrawProps) {
+export function CampusDrawing({ departments, run, time, playing, mobileWorld = 0, inspection, previewPair, previewEntrance, exploring, onFrame }: DrawProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const draw = useRef<(() => void) | null>(null)
-  const layout = useRef({ run, mobileWorld, inspection, previewPair, exploring })
+  const layout = useRef({ run, mobileWorld, inspection, previewPair, previewEntrance, exploring })
 
   useLayoutEffect(() => {
     const node = canvas.current!
@@ -28,7 +29,10 @@ export function CampusDrawing({ departments, run, time, playing, mobileWorld = 0
     let width = 0
     let height = 0
     draw.current = () => {
-      if (width && height) paint?.({ ...layout.current, width, height, cursor: locate(time.current) })
+      if (width && height) paint?.({
+        ...layout.current, width, height, cursor: locate(time.current),
+        previewProgress: layout.current.previewEntrance ? time.current / PREVIEW_ENTRANCE_MS : undefined,
+      })
     }
     const observer = new ResizeObserver(([entry]) => {
       const rect = entry.contentRect
@@ -47,23 +51,24 @@ export function CampusDrawing({ departments, run, time, playing, mobileWorld = 0
   }, [departments, time])
 
   useLayoutEffect(() => {
-    layout.current = { run, mobileWorld, inspection, previewPair, exploring }
+    layout.current = { run, mobileWorld, inspection, previewPair, previewEntrance, exploring }
     if (!playing) draw.current?.()
   })
 
   useEffect(() => {
     if (!playing) return
+    const end = previewEntrance ? PREVIEW_ENTRANCE_MS : FILM_END
     const start = performance.now() - time.current
     let frame: number
     const tick = (now: number) => {
-      time.current = Math.min(FILM_END, Math.max(0, now - start))
+      time.current = Math.min(end, Math.max(0, now - start))
       draw.current?.()
       onFrame?.(time.current)
-      if (time.current < FILM_END) frame = requestAnimationFrame(tick)
+      if (time.current < end) frame = requestAnimationFrame(tick)
     }
     frame = requestAnimationFrame(tick)
     return () => cancelAnimationFrame(frame)
-  }, [onFrame, playing, time])
+  }, [onFrame, playing, previewEntrance, time])
 
   return <canvas ref={canvas} className="campus-drawing" aria-hidden="true" />
 }

@@ -280,35 +280,6 @@ function wellbeingLabel(ctx: CanvasRenderingContext2D, scale: number) {
   ctx.fillText('Wellbeing centre', x, y)
 }
 
-function drawSearchSpace(ctx: CanvasRenderingContext2D, width: number, height: number, groups: CampusRun['searchGroups'], opacity: number) {
-  if (opacity < .025) return
-  const clusters = groups.filter(({ marks }) => marks.length)
-  ctx.save()
-  ctx.globalAlpha = opacity
-  const origin: Point = [width / 2, height * .31]
-  const span = width * .84 / Math.max(1, clusters.length)
-  const narrow = width < 660
-  for (const [index, { color, marks }] of clusters.entries()) {
-    const center = width * .08 + span * (index + .5)
-    const top = height * .53
-    const columns = Math.min(narrow ? 7 : 13, Math.ceil(Math.sqrt(marks.length * 2)))
-    const spacing = Math.min(span / (columns + 2), narrow ? 10 : 17, height * .37 / Math.ceil(marks.length / columns))
-    const radius = Math.min(narrow ? 2.6 : 4, spacing * .34)
-    line(ctx, [origin, [center, height * .41], [center, top - 9]], '#94b29db3', 1.3)
-    marks.forEach((featured, i) => {
-      const row = Math.floor(i / columns)
-      const count = Math.min(columns, marks.length - row * columns)
-      const point: Point = [center + ((i % columns) - (count - 1) / 2) * spacing, top + row * spacing]
-      if (featured) {
-        dot(ctx, point, radius + 3.2, '#e7f3ce')
-        dot(ctx, point, radius + 1.9, '#263a31')
-      }
-      dot(ctx, point, radius, color)
-    })
-  }
-  ctx.restore()
-}
-
 function overlayRoutes(ctx: CanvasRenderingContext2D, t: number) {
   for (let i = 0; i < routes.length; i++) {
     if (t * routes.length < i) break
@@ -354,6 +325,7 @@ type PaintOptions = {
   mobileWorld: number
   inspection?: InspectionFrame
   previewPair?: boolean
+  previewProgress?: number
   exploring?: boolean
 }
 
@@ -365,13 +337,10 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
   const structures = structureTile ??= makeTile((target) => {
     for (const b of facilities) building(target, b, 1)
   })
-  return ({ width, height, cursor, run, mobileWorld, inspection, previewPair, exploring }: PaintOptions) => {
+  return ({ width, height, cursor, run, mobileWorld, inspection, previewPair, previewProgress, exploring }: PaintOptions) => {
     ctx.clearRect(0, 0, width, height)
     const { act, fraction } = cursor
-    if (exploring && run) {
-      drawSearchSpace(ctx, width, height, run.searchGroups, 1)
-      return
-    }
+    if (exploring) return
     const searchOpacity = run && !inspection && act === 2 ?
       ease(fraction / .13) * (1 - ease((fraction - .33) / (BRANCH_SEARCH_END - .33))) : 0
     const mobile = width < 660
@@ -421,7 +390,8 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       ctx.globalAlpha = opacity
       ctx.translate(x, y)
       ctx.scale(scale, scale)
-      const build = !run ? 1 : act === 0 ? ease(fraction * 1.35) : 1
+      const build = previewProgress !== undefined ? ease((previewProgress - .13) / .65) :
+        run && act === 0 ? ease(fraction * 1.35) : 1
       ctx.globalAlpha = opacity * ease(.16 + build * 2)
       image(ctx, terrain)
       if (build < .985) {
@@ -433,7 +403,11 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       }
       ctx.globalAlpha = opacity
 
-      if (act >= 1) overlayRoutes(ctx, act === 1 ? fraction * 1.9 : 1)
+      if (previewProgress !== undefined && previewProgress < .86) {
+        ctx.globalAlpha = opacity * ease(previewProgress * 6) * (1 - ease((previewProgress - .4) / .46))
+        overlayRoutes(ctx, ease(previewProgress * 2.7))
+        ctx.globalAlpha = opacity
+      } else if (run && act >= 1) overlayRoutes(ctx, act === 1 ? fraction * 1.9 : 1)
       let activation = 0
       let density = 0
       let pressured = false
@@ -463,7 +437,10 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       if (density) waitingQueue(ctx, density, pressured)
       const plan = examined?.plan.plan ?? world?.plan.plan
       if (activation > 0 && plan) activate(ctx, plan, activation, inspection?.week)
-      if (inspection || act === 3 || (act === 7 && index === choiceIndex) || (!run && !previewPair)) wellbeingLabel(ctx, scale)
+      if (inspection || act === 3 || (act === 7 && index === choiceIndex) || (!run && !previewPair)) {
+        if (previewProgress !== undefined) ctx.globalAlpha = opacity * ease((previewProgress - .62) / .32)
+        wellbeingLabel(ctx, scale)
+      }
       if (!branching && run) drawNames(ctx, departments, act === 0 ? fraction * 1.4 : 1, scale)
       ctx.restore()
     }
@@ -472,6 +449,5 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       for (let i = 0; i < worlds; i++) if (i !== choiceIndex) island(i)
       if (choiceIndex >= 0) island(choiceIndex)
     } else island(0)
-    if (run) drawSearchSpace(ctx, width, height, run.searchGroups, searchOpacity)
   }
 }

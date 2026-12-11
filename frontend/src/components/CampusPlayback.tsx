@@ -4,7 +4,7 @@ import { number, rupees } from '../api'
 import type { Department, Simulation } from '../types'
 import type { ReviewView } from './labModel'
 import { CampusDrawing } from './campus/CampusDrawing'
-import { InspectionControls, InspectionSummary, InspectionWorldLabels } from './campus/CampusInspection'
+import { InspectionControls, InspectionSummary, InspectionTransport, InspectionWorldLabels } from './campus/CampusInspection'
 import { FutureExplorer } from './campus/FutureExplorer'
 import { ACTS, ACT_STARTS, BRANCH_SEARCH_END, FILM_END, LAST_ACT, campusRun, displayedQueue, initialInspection, inspectRun, inspectionMaximum,
   locate, planChanges, simulatedWeek, type CampusRun, type InspectionSelection } from './campus/model'
@@ -70,6 +70,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
   const timeline = useRef<HTMLInputElement>(null)
   const inspectButton = useRef<HTMLButtonElement>(null)
   const [selection, setSelection] = useState<InspectionSelection | null>(null)
+  const [emphasized, setEmphasized] = useState<string | null>(null)
   const [exploring, setExploring] = useState(false)
   const maximum = useMemo(() => inspectionMaximum(run), [run])
   const inspection = selection && !exploring ? inspectRun(run, selection, maximum) : undefined
@@ -140,12 +141,19 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
 
   function resetInspection() {
     setSelection(null)
+    setEmphasized(null)
     setExploring(false)
     requestAnimationFrame(() => inspectButton.current?.focus())
   }
 
   function changeInspection(change: Partial<InspectionSelection>) {
     setSelection((current) => current && { ...current, ...change })
+  }
+
+  function focusCampus(index: number | null) {
+    setEmphasized(null)
+    changeInspection({ focus: index })
+    requestAnimationFrame(() => timeline.current?.focus({ preventScroll: true }))
   }
 
   function toggleExplorer() {
@@ -163,9 +171,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
   const staffed = displayedPlans.some(({ plan }) => plan.plan.temporary_staff > 0)
   const recover = displayedPlans.some(({ plan }) => plan.plan.recover_slots)
 
-  const visibleWeek = inspection?.week ?? week
   const inspectedCampus = inspection?.worlds[inspection.focus ?? choiceIndex]?.plan.plan.label
-  const meta = result.run_meta
   return <div className="campus-playback" data-act={ACTS[act].name} data-mode={mode} data-inspecting={!!inspection || undefined}>
     <header className="campus-topbar">
       <div><p><GitFork size={15} /> {inspection ? 'Campus inspection' : 'Simulation playback'}</p><h2>Parallel Futures</h2></div>
@@ -185,45 +191,42 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
     </header>
 
     <div className="campus-film" aria-label={inspection ? 'Inspect completed simulation' : 'Virtual campus playback'}>
-      {inspection && <InspectionControls run={run} frame={inspection} onChange={changeInspection} />}
-      <div className="campus-viewport" data-split={act >= 2 || undefined}>
+      {inspection && <InspectionControls run={run} frame={inspection} onChange={changeInspection} onCompare={() => focusCampus(null)} />}
+      <div className="campus-viewport" data-split={act >= 2 || undefined} data-exploring={exploring || undefined}>
         <CampusDrawing departments={departments} run={run} time={time} mobileWorld={mobileWorld} inspection={inspection}
           exploring={exploring} playing={active && mode === 'playing' && !inspection && !exploring} onFrame={publish} />
-        <div className="campus-annotation" role="status">
+        {(exploring || branchSearch) && <FutureExplorer run={run} playback={!exploring} />}
+        {!exploring && !branchSearch && <div className="campus-annotation" role="status">
           {inspection?.focus === null ? <>
             <b className="campus-compare-wide">Compare the campus queues</b>
             <b className="campus-compare-compact">{inspectedCampus}</b>
-          </> : <b>{exploring || branchSearch ? 'Future Explorer' :
-            inspection ? inspectedCampus :
+          </> : <b>{inspection ? inspectedCampus :
             act === LAST_ACT ? qualified ? 'A future that meets the goal.' : 'The closest modeled result.' :
               act === 5 && !run.stress ? 'Read the modeled horizon.' : ACTS[act].title}</b>}
-          <span>{exploring ? 'Each dot represents one intervention. Rings mark the featured interventions.' :
-            branchSearch ? number.format(meta.candidates_tested) + ' evaluated · ' + number.format(result.rejected.length) + ' excluded · ' +
-              number.format(result.candidates.filter(({ eligible }) => eligible).length) + ' qualifying' :
-            inspection?.label ?? (act < 2 ? 'Alderbridge University' :
+          <span>{inspection?.label ?? (act < 2 ? 'Alderbridge University' :
             act < 4 ? 'Paired opening conditions' : act >= 5 && run.stress ? run.stress.label :
-              run.reference?.label ?? 'Reference scenario')}{!exploring && act >= 2 && act < 4 && run.opening !== null ? ' · ' + number.format(run.opening) + ' pending' : ''}</span>
-          {!exploring && branchSearch && <span>{result.baseline.scenarios.length} scenarios · {number.format(meta.futures)} sampled futures ·
-            {' '}{number.format(meta.actual_runs)} plan–future runs</span>}
-          {!exploring && !inspection && act === 5 && run.stress && <span>Separate modeled future from the shared opening queue</span>}
-        </div>
-        {!exploring && act >= 4 && <div className="campus-week"><span>{visibleWeek === 0 ? 'Opening' : 'Modeled week'}</span>
-          <b>{String(visibleWeek).padStart(2, '0')}<i> / {String(run.horizon).padStart(2, '0')}</i></b></div>}
-        {inspection?.focus === null && <InspectionWorldLabels frame={inspection} />}
+              run.reference?.label ?? 'Reference scenario')}{act >= 2 && act < 4 && run.opening !== null ? ' · ' + number.format(run.opening) + ' pending' : ''}</span>
+          {!inspection && act === 5 && run.stress && <span>Separate modeled future from the shared opening queue</span>}
+        </div>}
+        {!exploring && !inspection && act >= 4 && <div className="campus-week"><span>{week === 0 ? 'Opening' : 'Modeled week'}</span>
+          <b>{String(week).padStart(2, '0')}<i> / {String(run.horizon).padStart(2, '0')}</i></b></div>}
+        {inspection?.focus === null && <InspectionWorldLabels frame={inspection} emphasized={emphasized}
+          onEmphasis={setEmphasized} onInspect={focusCampus} />}
         {!exploring && act !== 2 && <div className="campus-key" aria-label="Campus map legend">
           <span><i /> Referral flow</span><span><i /> Waiting density</span>
           {(inspection || act >= 4) && <span><i /> Above opening queue</span>}
           {act >= 3 && staffed && <span data-key="capacity"><i /> Temporary capacity</span>}
           {act >= 3 && recover && <span data-key="recovery"><i /> Recovered slot activity</span>}
         </div>}
-        {!exploring && !inspection && act >= 2 && run.worlds.length > 1 && <div className="campus-camera" role="group" aria-label="Focus a campus">
+        {!exploring && !branchSearch && !inspection && act >= 2 && run.worlds.length > 1 && <div className="campus-camera" role="group" aria-label="Focus a campus">
           {run.worlds.map(({ plan }, index) => <button key={plan.plan.id} type="button" aria-label={'View ' + plan.plan.label}
             aria-pressed={mobileWorld === index} onClick={() => setMobileWorld(index)}>{index === 0 ? 'No action' :
               act >= 6 && plan === chosen ? qualified ? 'Qualified plan' : 'Closest plan' : 'Plan ' + index}</button>)}
         </div>}
       </div>
-      {exploring ? <FutureExplorer run={run} /> :
-        inspection ? <InspectionSummary frame={inspection} timeline={timeline} onChange={changeInspection} onReview={onReview} /> : <div className="campus-deck">
+      {inspection && <InspectionTransport frame={inspection} timeline={timeline} onChange={changeInspection} />}
+      {!exploring && (inspection ?
+        <InspectionSummary frame={inspection} emphasized={emphasized} onEmphasis={setEmphasized} onReview={onReview} /> : <div className="campus-deck">
       {act < 2 && <div className="campus-origin">
         <div><span>Shared opening conditions</span><h3>Alderbridge University</h3></div>
         <dl><div><dt>Referral sources</dt><dd>{departments.length}</dd></div>
@@ -249,7 +252,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, presenta
             Review decision brief <ArrowRight size={15} /></button>
         </div>
       </div>}
-      </div>}
+      </div>)}
     </div>
 
     <div className="campus-transport">

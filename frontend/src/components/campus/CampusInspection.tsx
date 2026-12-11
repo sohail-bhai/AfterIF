@@ -1,7 +1,6 @@
-import { useId, useRef, type RefObject } from 'react'
-import { ArrowDownRight, ArrowRight } from 'lucide-react'
+import { useId, useRef, type CSSProperties, type RefObject } from 'react'
+import { ArrowDownRight, ArrowRight, ChevronLeft, ChevronRight, SlidersHorizontal } from 'lucide-react'
 import { number } from '../../api'
-import type { ScenarioName } from '../../types'
 import type { ReviewView } from '../labModel'
 import { planChanges, type CampusRun, type InspectionFrame, type InspectionSelection } from './model'
 
@@ -13,27 +12,51 @@ type SelectionProps = {
   onChange: (change: Partial<InspectionSelection>) => void
 }
 
-export function InspectionControls({ run, frame, onChange }: SelectionProps & { run: CampusRun }) {
+export function InspectionControls({ run, frame, onChange, onCompare }: SelectionProps & { run: CampusRun; onCompare: () => void }) {
   const scenarioNote = useId()
+  const group = useId()
   return <div className="inspection-controls" role="group" aria-label="Campus inspection controls">
-    <label>Scenario<select value={frame.scenario} aria-describedby={scenarioNote}
-      onChange={(event) => onChange({ scenario: event.target.value as ScenarioName })}>
-      {run.result.baseline.scenarios.map(({ name, label }) => <option value={name} key={name}>{label}</option>)}
-    </select></label>
-    <label>Campus view<select value={frame.focus ?? ''} onChange={(event) =>
-      onChange({ focus: event.target.value === '' ? null : Number(event.target.value) })}>
-      <option value="">Compare campuses</option>
-      {frame.worlds.map(({ plan }, index) => <option value={index} key={plan.plan.id}>{plan.plan.label}</option>)}
-    </select></label>
-    {run.alternatives.length > 0 && <label className="inspection-alternative">Alternative plan<select value={frame.alternative}
-      onChange={(event) => onChange({ alternative: event.target.value })}>
-      {run.alternatives.map(({ plan }) => <option key={plan.id} value={plan.id}>{plan.label}</option>)}
-    </select></label>}
+    <fieldset className="inspection-scenarios" aria-describedby={scenarioNote}>
+      <legend>Scenario</legend>
+      <div>
+        {run.result.baseline.scenarios.map(({ name, label }) => <label key={name}>
+          <input className="sr-only" type="radio" name={group} checked={frame.scenario === name}
+            onChange={() => onChange({ scenario: name })} />
+          <span>{label}</span>
+        </label>)}
+      </div>
+    </fieldset>
     <p id={scenarioNote}>Each scenario is a separate modeled future from the shared opening queue.</p>
+    <div className="inspection-view-actions">
+      {frame.focus !== null && <button className="lab-button" type="button"
+        onClick={onCompare}>Compare campuses</button>}
+      <details className="inspection-options" onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return
+        event.preventDefault()
+        event.stopPropagation()
+        event.currentTarget.open = false
+        event.currentTarget.querySelector('summary')?.focus()
+      }}>
+        <summary className="lab-button"><SlidersHorizontal size={15} aria-hidden="true" /> Comparison options</summary>
+        <div className="inspection-option-panel">
+          <label>Campus view<select value={frame.focus ?? ''} onChange={(event) =>
+            onChange({ focus: event.target.value === '' ? null : Number(event.target.value) })}>
+            <option value="">Compare campuses</option>
+            {frame.worlds.map(({ plan }, index) => <option value={index} key={plan.plan.id}>{plan.plan.label}</option>)}
+          </select></label>
+          {run.alternatives.length > 0 && <label>Alternative plan<select value={frame.alternative}
+            onChange={(event) => onChange({ alternative: event.target.value })}>
+            {run.alternatives.map(({ plan }) => <option key={plan.id} value={plan.id}>{plan.label}</option>)}
+          </select></label>}
+        </div>
+      </details>
+    </div>
   </div>
 }
 
-function QueueChart({ frame }: { frame: InspectionFrame }) {
+type EmphasisProps = { emphasized: string | null; onEmphasis: (id: string | null) => void }
+
+function QueueChart({ frame, emphasized }: { frame: InspectionFrame; emphasized: string | null }) {
   const x = (week: number) => 53 + week / frame.horizon * 465
   const y = (pending: number) => 102 - pending / frame.maximum * 88
   const ticks = [...new Set([0, Math.ceil(frame.horizon / 2), frame.horizon])]
@@ -50,7 +73,7 @@ function QueueChart({ frame }: { frame: InspectionFrame }) {
     {frame.worlds.map(({ plan, points, pending }, index) => {
       const path = points.map(({ week, pending }, i) =>
         (points[i - 1]?.week === week - 1 ? 'L' : 'M') + x(week) + ' ' + y(pending)).join(' ')
-      return <g key={plan.plan.id} color={COLORS[index]}>
+      return <g key={plan.plan.id} color={COLORS[index]} data-emphasized={emphasized === plan.plan.id || undefined}>
         <path className="inspection-line" d={path} strokeDasharray={index === 0 ? '5 4' : undefined} />
         {pending !== null && <circle className="inspection-point" data-pending={pending} data-plan={plan.plan.id}
           cx={x(frame.week)} cy={y(pending)} r="4.5" />}
@@ -59,20 +82,47 @@ function QueueChart({ frame }: { frame: InspectionFrame }) {
   </svg>
 }
 
-export function InspectionWorldLabels({ frame }: { frame: InspectionFrame }) {
-  return <ul className="inspection-world-labels" aria-hidden="true">
-    {frame.worlds.map(({ plan }, index) => <li key={plan.plan.id}>
-      <i style={{ background: COLORS[index] }} />{plan.plan.label}
-    </li>)}
-  </ul>
+export function InspectionWorldLabels({ frame, emphasized, onEmphasis, onInspect }: EmphasisProps & {
+  frame: InspectionFrame; onInspect: (index: number) => void
+}) {
+  return <div className="inspection-world-labels" role="group" aria-label="Inspect a campus">
+    {frame.worlds.map(({ plan }, index) => <button type="button" key={plan.plan.id}
+      aria-label={'Inspect ' + plan.plan.label} data-emphasized={emphasized === plan.plan.id || undefined}
+      onPointerEnter={() => onEmphasis(plan.plan.id)} onPointerLeave={() => onEmphasis(null)}
+      onFocus={() => onEmphasis(plan.plan.id)} onBlur={() => onEmphasis(null)} onClick={() => onInspect(index)}>
+      <span><i style={{ background: COLORS[index] }} aria-hidden="true" />{plan.plan.label}</span>
+    </button>)}
+  </div>
 }
 
-type InspectionSummaryProps = SelectionProps & {
-  timeline: RefObject<HTMLInputElement | null>
+export function InspectionTransport({ frame, timeline, onChange }: SelectionProps & { timeline: RefObject<HTMLInputElement | null> }) {
+  const { week, horizon } = frame
+  return <section className="inspection-transport" aria-label="Simulation timeline">
+    <div className="transport-current"><span>Modeled week</span><strong>{weekLabel(week)}</strong><small> / {horizon}</small></div>
+    <button className="lab-button" type="button" disabled={week === 0} aria-label="Previous week"
+      onClick={() => onChange({ week: week - 1 })}><ChevronLeft size={19} /></button>
+    <div className="transport-track" style={{ '--week-progress': (100 * week / horizon) + '%' } as CSSProperties}>
+      <input ref={timeline} type="range" min="0" max={horizon} step="1" value={week}
+        aria-label="Simulation week" aria-valuetext={weekLabel(week)}
+        onChange={(event) => onChange({ week: Number(event.target.value) })} />
+      <div className="transport-scale" aria-hidden="true">
+        {Array.from({ length: horizon + 1 }, (_, step) => <span key={step} style={{ left: (100 * step / horizon) + '%' }}
+          data-current={step === week || undefined} data-major={(step === 0 || step === horizon) || undefined}>
+          {step === 0 ? 'Open' : step}
+        </span>)}
+      </div>
+    </div>
+    <button className="lab-button" type="button" disabled={week === horizon} aria-label="Next week"
+      onClick={() => onChange({ week: week + 1 })}><ChevronRight size={19} /></button>
+  </section>
+}
+
+type InspectionSummaryProps = EmphasisProps & {
+  frame: InspectionFrame
   onReview: (view: ReviewView, planId: string | null, sourceTitle?: HTMLElement | null) => void
 }
 
-export function InspectionSummary({ frame, timeline, onChange, onReview }: InspectionSummaryProps) {
+export function InspectionSummary({ frame, emphasized, onEmphasis, onReview }: InspectionSummaryProps) {
   const title = useRef<HTMLHeadingElement>(null)
   const context = frame.worlds[frame.focus ?? Math.min(1, frame.worlds.length - 1)] ?? frame.worlds[0]
   const baseline = context === frame.worlds[0]
@@ -82,21 +132,18 @@ export function InspectionSummary({ frame, timeline, onChange, onReview }: Inspe
     <section className="inspection-timeline" aria-label="Queue timeline">
       <div className="inspection-timeline-heading"><h3>Pending referrals</h3>
         <span>Opening queue <b>{frame.opening === null ? 'Unavailable' : number.format(frame.opening)}</b></span></div>
-      <label className="inspection-scrubber">
-        <span>{weekLabel(frame.week)} <small>of {frame.horizon} weeks</small></span>
-        <input ref={timeline} type="range" min="0" max={frame.horizon} step="1" value={frame.week}
-          aria-label="Simulation week" aria-valuetext={weekLabel(frame.week)}
-          onChange={(event) => onChange({ week: Number(event.target.value) })} />
-      </label>
-      <QueueChart frame={frame} />
+      <QueueChart frame={frame} emphasized={emphasized} />
       <ul className="inspection-counts" aria-label="Queue by campus">
-        {frame.worlds.map(({ plan, pending }, index) => <li key={plan.plan.id} data-inspection-plan={plan.plan.id}>
+        {frame.worlds.map(({ plan, pending }, index) => <li key={plan.plan.id} data-inspection-plan={plan.plan.id}
+          data-emphasized={emphasized === plan.plan.id || undefined}
+          onPointerEnter={() => onEmphasis(plan.plan.id)} onPointerLeave={() => onEmphasis(null)}>
           <i style={{ background: COLORS[index] }} aria-hidden="true" /><span>{plan.plan.label}</span>
           <strong>{pending === null ? 'Unavailable' : number.format(pending)}</strong>
         </li>)}
       </ul>
     </section>
-    <section className="inspection-detail" aria-label="Campus details">
+    <section className="inspection-detail" aria-label="Campus details" data-emphasized={emphasized === context.plan.plan.id || undefined}
+      onPointerEnter={() => onEmphasis(context.plan.plan.id)} onPointerLeave={() => onEmphasis(null)}>
       <span>{baseline ? 'Reference campus' : 'Inspected intervention'}</span>
       <h3 ref={title}>{context.plan.plan.label}</h3>
       <p>{changes.length ? changes.join(' · ') : 'Original service capacity'}</p>

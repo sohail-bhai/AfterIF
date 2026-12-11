@@ -16,6 +16,7 @@ export const ACT_STARTS = ACTS.map((_, i) => ACTS.slice(0, i).reduce((time, act)
 export const LAST_ACT = ACTS.length - 1
 export const FILM_END = ACT_STARTS[LAST_ACT] + ACTS[LAST_ACT].duration
 export const BRANCH_SEARCH_END = .69
+export const PREVIEW_ENTRANCE_MS = 1050
 
 export type Cursor = { act: number; fraction: number; time: number }
 export function locate(time: number): Cursor {
@@ -29,12 +30,13 @@ export type ScenarioSample = PlanResult['scenarios'][number]
 
 function searchGroups(result: Simulation, shown: PlanResult[]) {
   const featured = new Set(shown.map(({ plan }) => plan.id))
-  const flags = (plans: PlanResult[]) => plans.map(({ plan }) => featured.has(plan.id))
+  const marks = (plans: { plan: Plan }[]) => plans.map(({ plan }) => ({ name: plan.label, featured: featured.has(plan.id) }))
   return [
-    { label: 'Qualifying', color: '#d8f2a9', marks: flags(result.candidates.filter(({ eligible }) => eligible)) },
-    { label: 'Other evaluated', color: '#91cbb7', marks: flags(result.candidates.filter(({ eligible }) => !eligible)) },
-    { label: 'Excluded', color: '#edb48c', marks: result.rejected.map(() => false) },
-    { label: 'Feasible, untested', color: '#9aa9a0', marks: Array<boolean>(result.run_meta.feasible_untested).fill(false) },
+    { label: 'Excluded', color: '#edb48c', marks: marks(result.rejected) },
+    { label: 'Non-qualifying', color: '#91cbb7', marks: marks(result.candidates.filter(({ eligible }) => !eligible)) },
+    { label: 'Qualifying', color: '#d8f2a9', marks: marks(result.candidates.filter(({ eligible }) => eligible)) },
+    { label: 'Feasible, untested', color: '#9aa9a0', marks: Array.from({ length: result.run_meta.feasible_untested },
+      () => ({ name: 'Feasible, untested intervention', featured: false })) },
   ]
 }
 

@@ -44,6 +44,7 @@ function App() {
   const [exchanges, setExchanges] = useState<Exchange[]>([])
   const [questionDraft, setQuestionDraft] = useState('')
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null)
+  const [findingsDisclosure, setFindingsDisclosure] = useState<Record<string, boolean>>({})
   const [chatId, setChatId] = useState<string | null>(null)
   const [scopeChanged, setScopeChanged] = useState(false)
   const [snapshotPending, setSnapshotPending] = useState(false)
@@ -195,6 +196,7 @@ function App() {
     setChatId(null)
     setExchanges([])
     setSelectedMessageId(null)
+    setFindingsDisclosure({})
     setQuestionDraft('')
     setChatError('')
     setScopeChanged(false)
@@ -296,6 +298,9 @@ function App() {
           {page === 'overview' && overview && metadata && <>
             <AnalystPanel selected={selectedExchange} latestId={exchanges.at(-1)?.answer.message_id}
               suggestions={metadata.supported_questions} departments={metadata.departments} scopeControls={scopeControls}
+              findingsOpen={selected && findingsDisclosure[selected.message_id]}
+              onFindingsToggle={(id, open) => setFindingsDisclosure((previous) =>
+                previous[id] === open ? previous : { ...previous, [id]: open })}
               inputRef={composer} draft={questionDraft} setDraft={setQuestionDraft}
               onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
               onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning', true) }}

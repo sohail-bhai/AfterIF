@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type Dispatch, type FormEvent, type ReactNode, type SetStateAction } from 'react'
 import { ArrowDownRight, ArrowRight, ArrowUp, ArrowUpRight, ChartNoAxesCombined, GitFork, RotateCcw } from 'lucide-react'
 import { number, printDate, rupees } from '../api'
-import type { Answer, Chart, Context, Department, Evidence, Exchange, ToolStep } from '../types'
+import type { Answer, Chart, Context, Department, Evidence, Exchange, Scope, ToolStep } from '../types'
 import { ChartCard } from './Charts'
 import { InvestigationMap } from './InvestigationMap'
 import { CampusPreview } from './campus/CampusPreview'
@@ -11,6 +11,8 @@ type Props = {
   latestId?: string
   suggestions: string[]
   departments: Department[]
+  findingsOpen?: boolean
+  onFindingsToggle: (messageId: string, open: boolean) => void
   scopeControls: ReactNode
   inputRef: React.RefObject<HTMLTextAreaElement | null>
   draft: string
@@ -33,13 +35,11 @@ const PREPARED_GOAL = 'Can we reach a median first wait of 20 days in 8 weeks wi
 const CHART_BREAKDOWNS: Readonly<Record<string, readonly string[] | undefined>> = {
   weekly_activity: ['referrals', 'throughput'],
   department_wait: ['first_wait'],
+  wait_distribution: ['first_wait'],
 }
 
-function sameScope(left: Evidence, right: Evidence) {
-  const a = left.scope
-  const b = right.scope
-  return left.data_kind === right.data_kind && left.dataset_version === right.dataset_version &&
-    a.period.start === b.period.start && a.period.end === b.period.end &&
+function sameScope(a: Scope, b: Scope) {
+  return a.period.start === b.period.start && a.period.end === b.period.end &&
     a.department_ids.length === b.department_ids.length && a.department_ids.every((id) => b.department_ids.includes(id)) &&
     a.excluded_department_ids.length === b.excluded_department_ids.length &&
     a.excluded_department_ids.every((id) => b.excluded_department_ids.includes(id))
@@ -52,10 +52,49 @@ function chartRelationship(chart: Chart, ids: string[], evidence: Map<string, Ev
     if (!chartReceipt) return false
     return ids.some((findingId) => {
       const receipt = evidence.get(findingId)
-      return receipt && CHART_BREAKDOWNS[chartReceipt.metric_id]?.includes(receipt.metric_id) && sameScope(chartReceipt, receipt)
+      return receipt && CHART_BREAKDOWNS[chartReceipt.metric_id]?.includes(receipt.metric_id) &&
+        chartReceipt.data_kind === receipt.data_kind && chartReceipt.dataset_version === receipt.dataset_version &&
+        sameScope(chartReceipt.scope, receipt.scope)
     })
   })
   return breakdown ? 'breakdown' : null
+}
+
+function matchingChart(charts: Chart[], ids: string[], evidence: Map<string, Evidence>) {
+  const relationships = charts.map((chart) => chartRelationship(chart, ids, evidence))
+  const direct = relationships.indexOf('direct')
+  return direct >= 0 ? direct : relationships.indexOf('breakdown')
+}
+
+function numericValue(value: unknown, field?: string) {
+  const reading = field && value && typeof value === 'object' ? (value as Record<string, unknown>)[field] : value
+  return typeof reading === 'number' && Number.isFinite(reading) ? reading : null
+}
+
+function observedFigures(answer: Answer) {
+  const cited = new Set([...(answer.summary_evidence_ids ?? []),
+    ...answer.findings.filter(({ type }) => type === 'observed').flatMap(({ evidence_ids }) => evidence_ids)])
+  const receipts = new Map(answer.evidence.filter((receipt) => cited.has(receipt.id) &&
+    receipt.data_kind === 'synthetic_observed' && sameScope(receipt.scope, answer.context.scope))
+    .map((receipt) => [receipt.metric_id, receipt]))
+  const wait = receipts.get('first_wait')
+  const referrals = receipts.get('referrals')
+  const attendance = receipts.get('throughput')
+  const backlog = receipts.get('backlog')
+  const p90 = numericValue(wait?.value, 'p90_days')
+  const intake = numericValue(referrals?.value, 'current')
+  const completed = numericValue(attendance?.value)
+  const older = numericValue(backlog?.value, 'pending_over_21')
+  const count = (value: number | null, description: string) => value === null ? undefined : number.format(value) + ' ' + description
+  return [
+    { label: 'Median first wait', value: numericValue(wait?.value, 'median_days'), unit: 'days',
+      note: p90 === null ? 'Among attended first visits' : 'P90 ' + number.format(p90) + ' days', receipts: [wait] },
+    { label: intake === null ? 'First appointments attended' : 'New referrals', value: intake ?? completed,
+      note: intake === null ? 'During the reporting period' : count(completed, 'first appointments attended'),
+      receipts: [referrals, attendance] },
+    { label: 'Pending referrals', value: numericValue(backlog?.value, 'end'),
+      note: older === null ? 'At the end of the reporting period' : number.format(older) + ' pending over 21 days at period end', receipts: [backlog] },
+  ].flatMap(({ value, ...figure }) => value === null ? [] : [{ ...figure, value }])
 }
 
 function focusContent(element: HTMLElement | null) {
@@ -79,7 +118,7 @@ export function ContextSummary({ context }: { context: Context }) {
   </div>
 }
 
-export function AnalystPanel({ selected, latestId, suggestions, departments, scopeControls, inputRef, draft, setDraft,
+export function AnalystPanel({ selected, latestId, suggestions, departments, findingsOpen, onFindingsToggle, scopeControls, inputRef, draft, setDraft,
   onAsk, onReset, onPlanning, onLab, onEvidence, loading, scopeChanged, error, providerMode, offline, progress, pendingQuestion }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [related, setRelated] = useState<string[]>([])
@@ -88,6 +127,7 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, sco
   const moving = useRef<Animation | null>(null)
   const answer = selected?.answer
   const evidence = new Map(answer?.evidence.map((receipt) => [receipt.id, receipt]))
+  const figures = answer ? observedFigures(answer) : []
   const question = pendingQuestion || selected?.question
   const steps = pendingQuestion ? progress : answer?.tool_trace ?? []
   const active = !!question
@@ -142,11 +182,38 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, sco
       <p className="answer-conclusion">{answer.summary}{!!answer.summary_evidence_ids?.length && <button
         className="inline-proof" aria-label="Open evidence for the answer"
         onClick={() => onEvidence(answer.summary_evidence_ids ?? [])}>Proof <ArrowUpRight size={13} /></button>}</p>
-      {answer.findings.length > 0 && <ol className="findings">
-        {answer.findings.slice(0, expanded === answer.message_id ? undefined : 3).map((item, index) => {
-          const relationships = answer.charts.map((chart) => chartRelationship(chart, item.evidence_ids, evidence))
-          const direct = relationships.indexOf('direct')
-          const chartIndex = direct >= 0 ? direct : relationships.indexOf('breakdown')
+      {answer.simulation_offer && <button className="button primary plan-link" disabled={loading} onClick={() => onPlanning(answer)}>
+        <GitFork size={17} /> Compare interventions <ArrowRight size={16} />
+      </button>}
+      {answer.message_id === latestId && answer.intent === 'investigate' && !answer.context.target && !answer.simulation_offer &&
+        <button className="button primary plan-link" disabled={loading} onClick={() => void ask(PREPARED_GOAL)}>
+          <ChartNoAxesCombined size={17} /> Try a 20-day goal <ArrowRight size={16} />
+        </button>}
+      {figures.length > 0 && <section className="analysis-figures" aria-label="Verified figures">
+        <h2>Synthetic records</h2>
+        <div className="analysis-figure-grid">
+          {figures.map(({ label, value, unit, note, receipts }) => {
+            const ids = receipts.flatMap((receipt) => receipt ? [receipt.id] : [])
+            const chart = matchingChart(answer.charts, ids, evidence)
+            return <section className="analysis-figure" key={label} aria-label={label}>
+              <h3>{label}</h3><div className="analysis-figure-value">{number.format(value)} {unit && <small>{unit}</small>}</div>
+              {note && <p>{note}</p>}
+              <div className="analysis-figure-actions">
+                <button type="button" className="text-button" aria-label={'Open evidence for ' + label}
+                  onClick={() => onEvidence(ids)}>Proof <ArrowUpRight size={13} /></button>
+                {chart >= 0 && <button type="button" className="text-button" aria-label={'View chart for ' + label}
+                  onClick={() => focusContent(document.getElementById('investigation-chart-' + chart))}>Chart <ChartNoAxesCombined size={14} /></button>}
+              </div>
+            </section>
+          })}
+        </div>
+      </section>}
+      {answer.findings.length > 0 && <details className="supporting-findings" open={findingsOpen ?? !figures.length}
+        onToggle={(event) => onFindingsToggle(answer.message_id, event.currentTarget.open)}>
+        <summary><span>Supporting findings</span><span>{answer.findings.length}</span></summary>
+        <ol className="findings">
+        {answer.findings.slice(0, figures.length || expanded === answer.message_id ? undefined : 3).map((item, index) => {
+          const chartIndex = matchingChart(answer.charts, item.evidence_ids, evidence)
           return <li key={index} onPointerEnter={() => setRelated(item.evidence_ids)} onPointerLeave={() => setRelated([])}
             onFocus={() => setRelated(item.evidence_ids)} onBlur={() => setRelated([])}>
             <div>{item.type !== 'observed' && <span className="finding-kind">
@@ -164,19 +231,12 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, sco
             </div>
           </li>
         })}
-      </ol>}
-      {answer.findings.length > 3 && <button className="text-button show-findings" type="button"
+        </ol>
+        {!figures.length && answer.findings.length > 3 && <button className="text-button show-findings" type="button"
         aria-expanded={expanded === answer.message_id} onClick={() => setExpanded(expanded === answer.message_id ? null : answer.message_id)}>
         {expanded === answer.message_id ? 'Show fewer findings' : 'Show all findings'}
-      </button>}
-
-      {answer.simulation_offer && <button className="button primary plan-link" disabled={loading} onClick={() => onPlanning(answer)}>
-        <GitFork size={17} /> Compare interventions <ArrowRight size={16} />
-      </button>}
-      {answer.message_id === latestId && answer.intent === 'investigate' && !answer.context.target && !answer.simulation_offer &&
-        <button className="button secondary plan-link" disabled={loading} onClick={() => void ask(PREPARED_GOAL)}>
-          <ChartNoAxesCombined size={17} /> Try a 20-day goal <ArrowRight size={16} />
         </button>}
+      </details>}
 
       {answer.charts.length > 0 && <div className="investigation-charts" aria-label="Charts for this investigation">
         {answer.charts.map((chart, index) => <div key={chart.id} id={'investigation-chart-' + index}

@@ -14,6 +14,8 @@ From the repository root in PowerShell, with Python 3.12 and Node 22.12+ or 24+ 
 
 Open [the local workspace](http://127.0.0.1:8000). Setup installs the pinned dependencies, builds the frontend, and starts the local API and web server. The database is seeded on first start. Use .\scripts\start.ps1 on subsequent runs and Ctrl+C to stop. The installed demo works offline.
 
+For the source ZIP, extract it and run the setup command from the enclosed AfterIF folder. The archive includes the seed generator and dependency lockfiles. Setup creates the environment, build and local database in the extracted copy.
+
 For live frontend editing, run each block from the repository root in its own terminal after setup.
 
 ~~~powershell
@@ -40,7 +42,7 @@ npm run build --prefix frontend
 
 1. In **Workspace**, ask “Why are first appointments taking so long?” Then ask “Compare referrals and backlog from the last four weeks with the previous four weeks.” Watch the canvas change and open **Proof** on a chart or finding. The operational snapshot is below the investigation.
 2. Ask “Can we reach a median first wait of 20 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?” or use **Try a 20-day goal**. Open **Compare interventions** and confirm the goal, timeline, budget and hiring policy.
-3. Click **Explore Futures**. The prepared default uses **Standard**, **Normal conditions** and **Demand +20%**, with four samples per scenario and seed 74. Use **Expand lab** for the seven-stage playback or **Replay** after its first pass. The student particles represent flow and queue density derived from the model.
+3. Click **Explore Futures**. The prepared default uses **Standard**, **Normal conditions** and **Demand +20%**, with four samples per scenario and seed 74. Use **Expand lab** for the eight-stage playback. **Future Explorer** shows completed screening results. At **Decide**, open **Inspect futures** to compare modeled scenarios or revisit a week. Campus markers represent aggregate referral flow and queue density.
 4. Open **CrashTest** and choose **Compare expedited intake** to see how two plans with similar medians differ in their long waits. Open **Decision brief** to compare the synthetic historical median with both modeled futures. Draft a qualifying plan and approve it in the demo. Approval writes a SQLite audit entry with the modeled baseline and proof.
 5. For the fragile case, set 10 days and use **Advanced settings** to choose **Deep** plus all five named scenarios with the same seed and sample count. Inspect the closest tested outcome. **Break my decision** runs a quick preview with +20% demand and two staff unavailable.
 
@@ -61,7 +63,7 @@ npm.cmd run test:e2e --prefix frontend
 
 Playwright uses installed Microsoft Edge in this example. To use Playwright Chromium, install it from frontend using npx playwright install chromium and use the default channel. The smoke suite starts an isolated server on port 8787 and expects frontend/dist to exist.
 
-Set AFTERIF_CAPTURE_DIR before running the browser suite to capture the workspace, evidence, seven lab stages, CrashTest and executive decision. The captioned competition walkthrough is saved locally as `.afterif/final-presentation/AfterIF-Walkthrough.mp4`.
+Set AFTERIF_CAPTURE_DIR to save local verification screenshots from the browser suite. The source ZIP contains the test suite. Local captures are kept separately.
 
 - [Product scope](docs/PRODUCT.md) and [demo walkthrough](docs/DEMO_SCRIPT.md)
 - [Architecture](docs/ARCHITECTURE.md), [API contract](docs/API_CONTRACT.md), and [data definitions](docs/DATA_DICTIONARY.md)

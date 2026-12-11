@@ -23,6 +23,7 @@ test('the campus walkthrough uses real evidence, eight playback stages, and a lo
   await expect(accessCheck).toHaveAttribute('aria-expanded', 'true')
   await expect(page.locator('.trace-detail')).toContainText(/\d+ ms/)
   await accessCheck.click()
+  await page.getByText('Supporting findings', { exact: true }).click()
   await expect(page.getByText('The median first wait was 21 days', { exact: false })).toBeVisible()
   await capture(page, '02-investigation')
   await page.getByRole('button', { name: 'Open evidence for finding 1' }).click()

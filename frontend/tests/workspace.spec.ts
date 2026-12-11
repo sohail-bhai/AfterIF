@@ -34,6 +34,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   await expect(drawer).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Why are first appointments taking so long?' }).click()
+  await page.getByText('Supporting findings', { exact: true }).click()
   await expect(page.getByText('The median first wait was 21 days', { exact: false })).toBeVisible()
   await page.getByRole('button', { name: 'Open evidence for finding 1' }).click()
   await expect(drawer.getByRole('heading', { name: 'First-appointment wait' })).toBeVisible()
@@ -168,6 +169,7 @@ test('the keyboard composer grows and keeps draft and evidence context across na
   await composer.fill('Why are first appointments taking so long?')
   await composer.press('Enter')
   await expect(page.getByRole('heading', { name: 'Why are first appointments taking so long?' })).toBeVisible()
+  await page.getByText('Supporting findings', { exact: true }).click()
   const proof = page.getByRole('button', { name: 'Open evidence for finding 1' })
   await proof.click()
   const drawer = page.getByRole('dialog', { name: 'Evidence receipts' })

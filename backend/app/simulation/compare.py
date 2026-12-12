@@ -11,7 +11,7 @@ from uuid import uuid4
 
 from ..analytics import Analytics, MIN_SAMPLE, quantile, validate_scope
 from ..data.repository import Repository
-from ..schemas import Context, Goal, Scenario
+from ..schemas import Constraints, Context, Goal, Scenario
 from .contracts import (
     MODEL_VERSION, OBJECTIVE_LABELS, SCENARIO_NAMES, CohortComparison, Guardrail, JobRequest, Outcome, Plan, PlanResult, PreviewRequest,
     QueuePoint, Rejected, Reverse, RunMetadata, ScenarioResult, SimulationResult,
@@ -74,6 +74,22 @@ def catalogue(weeks: int, *, expanded: bool = False) -> list[Plan]:
     return plans
 
 
+def static_rejections(plan: Plan, constraints: Constraints, weeks: int) -> list[str]:
+    budget = constraints.budget_inr if constraints.budget_inr is not None else DEFAULT_BUDGET
+    reasons = []
+    if plan.modeled_cost_inr > budget:
+        reasons.append(f"Modeled cost exceeds the ₹{budget:,} budget.")
+    if constraints.hiring_policy == "none" and plan.temporary_staff:
+        reasons.append("The hiring constraint also excludes temporary staff.")
+    if constraints.max_temporary_staff is not None and plan.temporary_staff > constraints.max_temporary_staff:
+        reasons.append("The plan exceeds the temporary staffing cap.")
+    if constraints.max_lead_weeks is not None and plan.lead_weeks > constraints.max_lead_weeks:
+        reasons.append("Lead time exceeds the implementation deadline.")
+    if plan.lead_weeks >= weeks:
+        reasons.append("The full intervention starts after the horizon.")
+    return reasons
+
+
 @dataclass(frozen=True)
 class Work:
     request: PreviewRequest | JobRequest
@@ -105,23 +121,12 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
         raise ValueError("The dataset changed. Refresh the workspace before comparing plans.")
     validate_scope(repository, request.scope)
     constraints = request.constraints
-    budget = constraints.budget_inr if constraints.budget_inr is not None else DEFAULT_BUDGET
     parallel = isinstance(request, JobRequest)
     expanded = parallel and request.search_depth == "deep"
     baseline, *options = catalogue(request.target.horizon_weeks, expanded=expanded)
     plans, rejected = [], []
     for plan in options:
-        reasons = []
-        if plan.modeled_cost_inr > budget:
-            reasons.append(f"Modeled cost exceeds the ₹{budget:,} budget.")
-        if constraints.hiring_policy == "none" and plan.temporary_staff:
-            reasons.append("The hiring constraint also excludes temporary staff.")
-        if constraints.max_temporary_staff is not None and plan.temporary_staff > constraints.max_temporary_staff:
-            reasons.append("The plan exceeds the temporary staffing cap.")
-        if constraints.max_lead_weeks is not None and plan.lead_weeks > constraints.max_lead_weeks:
-            reasons.append("Lead time exceeds the implementation deadline.")
-        if plan.lead_weeks >= request.target.horizon_weeks:
-            reasons.append("The full intervention starts after the horizon.")
+        reasons = static_rejections(plan, constraints, request.target.horizon_weeks)
         if reasons:
             rejected.append(Rejected(plan=plan, reasons=reasons))
         else:

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ChartNoAxesCombined, List, ReceiptText } from 'lucide-react'
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceDot, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts'
 import { number, printDate } from '../api'
 import { colors } from '../theme'
@@ -32,7 +32,14 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
   const height = horizontal ? Math.max(180, chart.rows.length * (chart.id === 'department-waits' ? 29 : 37) + 32) : 230
   const tick = { fill: colors.muted, fontSize: 12 }
   const firstSeries = plotSeries[0]?.key
-  const peak = isLine && firstSeries && chart.rows.length > 3 ? chart.rows.reduce<{ x: string | number; y: number } | undefined>((best, row) => {
+  const observedDemand = isLine && chart.data_kind === 'synthetic_observed' && chart.id.endsWith('weekly-activity')
+  const gap = observedDemand ? chart.rows.reduce<{ x: string; referrals: number; visits: number; difference: number } | null>((best, row) => {
+    const x = row[chart.x_key]
+    if (typeof x !== 'string' || typeof row.referrals !== 'number' || typeof row.attended !== 'number') return best
+    const difference = row.referrals - row.attended
+    return difference > (best?.difference ?? 0) ? { x, referrals: row.referrals, visits: row.attended, difference } : best
+  }, null) : null
+  const peak = !gap && isLine && firstSeries && chart.rows.length > 3 ? chart.rows.reduce<{ x: string | number; y: number } | undefined>((best, row) => {
     const x = row[chart.x_key]
     const y = row[firstSeries]
     return x !== null && typeof y === 'number' && (!best || y > best.y) ? { x, y } : best
@@ -80,6 +87,7 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
                   <rect x={3} y={1} width={12} height={8} fill={seriesColor(series.key, index)} />}
               </svg>{series.label}
             </span>)}
+            {gap && <p className="chart-annotation"><i aria-hidden="true" /> <span><strong>{number.format(gap.difference)} more referrals than first appointments</strong> in the week of {gap.x}</span></p>}
           </div>
           <div className="chart-plot" style={{ height }}>
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -95,6 +103,8 @@ export function ChartCard({ chart, openEvidence, highlighted }: Props) {
                     fill={index === 0 ? seriesColor(series.key, index) : 'none'} fillOpacity={.07} activeDot={{ r: 4 }} />)}
                   {peak && firstSeries && <ReferenceDot x={peak.x} y={peak.y} r={4} fill={seriesColor(firstSeries, 0)} stroke={colors.surface}
                     label={{ value: number.format(peak.y), position: 'top', fill: colors.ink, fontSize: 11 }} />}
+                  {gap && <ReferenceLine segment={[{ x: gap.x, y: gap.visits }, { x: gap.x, y: gap.referrals }]}
+                    stroke={colors.copper} strokeWidth={2.5} />}
                 </AreaChart>
               ) : (
                 <BarChart data={chart.rows} layout={horizontal ? 'vertical' : 'horizontal'} barGap={3}

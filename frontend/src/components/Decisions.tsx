@@ -15,6 +15,7 @@ export function DraftDrawer({ result, plan, onClose, onSaved }: {
   const [rationale, setRationale] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const reviewOnly = result.run_meta.mode !== 'parallel' || result.run_meta.status !== 'complete' || !plan.eligible
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal()
   }, [])
@@ -42,13 +43,14 @@ export function DraftDrawer({ result, plan, onClose, onSaved }: {
   return <dialog ref={dialog} className="drawer draft-drawer" aria-labelledby="draft-title" onClose={onClose}>
     <div className="drawer-content">
       <div className="drawer-header">
-        <div className="section-marker"><ClipboardCheck size={19} /><h2 id="draft-title">Draft action plan</h2></div>
+        <div className="section-marker"><ClipboardCheck size={19} /><h2 id="draft-title">{reviewOnly ? 'Review-only draft' : 'Draft action plan'}</h2></div>
         <button className="icon-button" aria-label="Close draft" onClick={() => dialog.current?.close()}><X size={20} /></button>
       </div>
       <div className="receipt">
         <h3>{plan.plan.label}</h3>
         <p>{goalText(result.target)} · {rupees.format(plan.plan.modeled_cost_inr)} modeled cost</p>
-        <p>The draft captures the plan, baseline, assumptions, and proof from this comparison.</p>
+        <p>{reviewOnly ? 'Save the plan and its evidence for review. Approval is unavailable for this run.' :
+          'The draft captures the plan, baseline, assumptions, and proof from this comparison.'}</p>
         <form className="draft-form" onSubmit={(event) => void save(event)}>
           <label>Responsible university role<input required minLength={3} maxLength={100} value={owner}
             onChange={(event) => setOwner(event.target.value)} /></label>
@@ -66,11 +68,12 @@ export function DraftDrawer({ result, plan, onClose, onSaved }: {
   </dialog>
 }
 
-export function Decisions({ highlight, onEvidence }: { highlight: string | null; onEvidence: (ids: string[]) => void }) {
+export function Decisions({ highlight, onEvidence, onPlanning }: { highlight: string | null; onEvidence: (ids: string[]) => void; onPlanning: () => void }) {
   const [entries, setEntries] = useState<Decision[]>([])
   const [selected, setSelected] = useState<string | null>(highlight)
   const [loading, setLoading] = useState(true)
   const [approving, setApproving] = useState(false)
+  const [confirmed, setConfirmed] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   useEffect(() => {
@@ -93,6 +96,7 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
     try {
       const updated = await api<Decision>('/decisions/' + id + '/approve', { method: 'POST', body: '{}' })
       setEntries((old) => old.map((entry) => entry.id === updated.id ? updated : entry))
+      setConfirmed(updated.id)
     } catch (failure) {
       setError(message(failure))
     } finally {
@@ -108,8 +112,9 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
         setError(''); setLoading(true); setRetry((value) => value + 1)
       }}>Retry</button>}
     </p>}
-    {!loading && !error && entries.length === 0 && <section className="card info-card">
-      <h2>Decision history</h2><p>Draft an intervention from a Parallel Futures comparison to start a review.</p>
+    {!loading && !error && entries.length === 0 && <section className="history-empty">
+      <h2>No decisions yet</h2><p>Draft an intervention from a Parallel Futures comparison to start a review.</p>
+      <button type="button" className="button secondary" onClick={onPlanning}>Open Parallel Futures</button>
     </section>}
     {entries.length > 0 && <div className="decisions-grid">
       <section className="card info-card">
@@ -121,7 +126,7 @@ export function Decisions({ highlight, onEvidence }: { highlight: string | null;
       </section>
       {entry && <section className="card info-card decision-entry" aria-label="Decision record">
         <div className="card-top"><div><h2>{entry.plan.plan.label}</h2><p className="subtle">{goalText(entry.target)}</p></div>
-          <span className="pill" role="status" data-approved={entry.state === 'approved' || undefined}>
+          <span className="pill" role="status" data-approved={entry.state === 'approved' || undefined} data-confirmed={entry.id === confirmed || undefined}>
             <ClipboardCheck size={15} /> {entry.state === 'approved' ? 'Approved locally' : 'Draft'}
           </span>
         </div>

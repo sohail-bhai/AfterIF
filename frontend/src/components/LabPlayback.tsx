@@ -1,10 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowDownRight, ArrowRight, Check, CircleAlert, GitFork, Maximize2, Minimize2, Network, Pause, Play, RotateCcw, SkipForward } from 'lucide-react'
 import { number } from '../api'
 import type { Department, Job, PlanResult, QueuePoint, Simulation } from '../types'
 import { Campus, WorldPopulation } from './LabPopulation'
 import { CampusPlayback, CampusStandby } from './CampusPlayback'
-import { preferredPlan, type ReviewTransfer, type ReviewView } from './labModel'
+import { BrandMark } from './BrandMark'
+import { preferredPlan, shareLayout, type ReviewTransfer, type ReviewView } from './labModel'
 
 const STAGES = ['Initialize', 'Populate', 'Branch', 'Simulate', 'Stress-test', 'Screen', 'Decide']
 const STAGE_MS = [1250, 2000, 1800, 3550, 2450, 1750]
@@ -136,8 +138,8 @@ const STAGE_SUMMARIES = [
 ]
 type PlaybackMode = 'playing' | 'paused' | 'manual'
 
-function ResultPlayback({ result, departments, autoPlay, active, presentationAction, onReview }: {
-  result: Simulation; departments: Department[]; autoPlay: boolean; active: boolean; presentationAction: ReactNode
+function ResultPlayback({ result, departments, autoPlay, active, goalLabel, presentationAction, onReview }: {
+  result: Simulation; departments: Department[]; autoPlay: boolean; active: boolean; goalLabel?: string; presentationAction: ReactNode
   onReview: (view: ReviewView, planId: string | null, sourceTitle?: HTMLElement | null) => void
 }) {
   const [motionReduced, setMotionReduced] = useState(reduceMotion)
@@ -231,7 +233,8 @@ function ResultPlayback({ result, departments, autoPlay, active, presentationAct
 
   return <>
     <header className="lab-heading">
-      <div><p className="lab-kicker"><Network size={16} /> Simulation playback</p><h2>Parallel Futures Lab</h2></div>
+      <div><p className="lab-kicker"><BrandMark size={21} /> Simulation playback</p><h2>Parallel Futures Lab</h2>
+        {goalLabel && <p className="lab-goal">{goalLabel}</p>}</div>
       <div className="lab-actions">
         {presentationAction}
         {!motionReduced && stage < LAST_STAGE && <button className="lab-button" type="button" onClick={togglePlayback}>
@@ -262,7 +265,7 @@ function ResultPlayback({ result, departments, autoPlay, active, presentationAct
           stage === 4 && !hasShock ? 'The reference scenario reaches the end of the horizon.' : STAGE_SUMMARIES[stage]}</strong>
           <small>Representative student particles · modeled queue outcomes</small></div>
         {stage === LAST_STAGE && <div className="verdict-actions">
-          {choice && <button className="lab-button" onClick={() => onReview('crash', choice.plan.id)}>Open CrashTest <ArrowDownRight size={16} /></button>}
+          {choice && <button className="lab-button" onClick={() => onReview('crash', choice.plan.id)}>Check longer waits <ArrowDownRight size={16} /></button>}
           <button className="lab-button filled" onClick={() =>
             onReview('brief', choice?.plan.id ?? null, scene.current?.querySelector('[data-decision-title]'))}>
             Review decision brief <ArrowRight size={16} />
@@ -283,9 +286,11 @@ function ResultPlayback({ result, departments, autoPlay, active, presentationAct
   </>
 }
 
-export function LabPlayback({ departments, result, job, busy, active, autoPlay, onReview }: {
+export function LabPlayback({ departments, result, job, busy, goalLabel, onCancelRun, cancelPending, active, autoPlay, onReview, onFeaturePlan }: {
   departments: Department[]; result: Simulation | null; job: Job | null; busy: boolean; active: boolean; autoPlay: boolean
+  goalLabel?: string; onCancelRun?: () => void; cancelPending: boolean
   onReview: (view: ReviewView, transfer: ReviewTransfer) => void
+  onFeaturePlan: (planId: string) => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const displayButton = useRef<HTMLButtonElement>(null)
@@ -309,6 +314,14 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
     if (restoreFocus) displayButton.current?.focus({ preventScroll: true })
   }
 
+  function resizePresentation() {
+    const panel = dialog.current?.querySelector<HTMLElement>('[data-model-focus]') ?? null
+    shareLayout('model-dialog', panel, () => {
+      flushSync(() => showPresentation(!expanded))
+      return panel
+    })
+  }
+
   const presentationAction = <>
     {canDraw && !expanded && <button className="lab-button" type="button" ref={viewButton} onClick={() => {
       switchedRun.current = finished?.id
@@ -316,23 +329,29 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
       requestAnimationFrame(() => viewButton.current?.focus({ preventScroll: true }))
     }}>{classic ? 'Campus view' : 'Classic view'}</button>}
     <button className="lab-button" type="button" ref={displayButton}
-    aria-haspopup={expanded ? undefined : 'dialog'} onClick={() => showPresentation(!expanded)}>
+    aria-haspopup={expanded ? undefined : 'dialog'} onClick={resizePresentation}>
     {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />} {expanded ? 'Collapse lab' : 'Expand lab'}
     </button>
   </>
 
   return <dialog ref={dialog} open className="lab-presentation" aria-label={expanded ? 'Expanded Parallel Futures lab' : undefined}
     role={expanded ? undefined : 'presentation'} onCancel={(event) => { event.preventDefault(); showPresentation(false) }}>
-    <section className="lab-panel" aria-label="Parallel Futures laboratory">
+    <section className="lab-panel" data-model-focus tabIndex={-1} aria-label="Parallel Futures laboratory">
       {finished ? <Playback key={finished.id} result={finished} departments={departments} active={active}
-        autoPlay={autoPlay && switchedRun.current !== finished.id}
-        presentationAction={presentationAction} onReview={(view, planId, sourceTitle = null) => onReview(view, {
-          planId, sourceTitle, closeLab: () => { if (expanded) showPresentation(false, false) },
+        autoPlay={autoPlay && switchedRun.current !== finished.id} goalLabel={goalLabel}
+        presentationAction={presentationAction} onFeaturePlan={onFeaturePlan} onReview={(view, planId, sourceTitle = null) => onReview(view, {
+          planId, sourceTitle,
+          sourceModel: dialog.current?.querySelector<HTMLElement>('.campus-playback[data-act="Decide"]:not([data-inspecting]) [data-model-plate]') ?? null,
+          closeLab: () => { if (expanded) showPresentation(false, false) },
         })} /> : <>
         <div className="lab-heading">
-          <div><p className="lab-kicker"><Network size={16} /> University model</p><h2>Parallel Futures Lab</h2></div>
+          <div><p className="lab-kicker"><span data-model-mark><BrandMark size={21} /></span> University model</p>
+            <h2>Parallel Futures Lab</h2>{goalLabel && <p className="lab-goal">{goalLabel}</p>}</div>
           <div className="lab-actions">
-            <span className="lab-ready"><i /> {running ? 'Computing futures' : busy ? 'Preparing run' : 'Ready to explore'}</span>
+            <span className="lab-ready" role="status"><i /> {running ? 'Testing plans now' : busy ? 'Preparing the test' :
+              job?.result_id ? 'Loading test results' : 'Ready to test plans'}</span>
+            {onCancelRun && <button className="lab-button" type="button" disabled={cancelPending} onClick={onCancelRun}>
+              {cancelPending ? 'Cancellation requested' : 'Cancel run'}</button>}
             {presentationAction}
           </div>
         </div>
@@ -340,15 +359,15 @@ export function LabPlayback({ departments, result, job, busy, active, autoPlay, 
           <Campus departments={departments} populated={false} animate={false} />
         </div>}
         <div className="lab-scene-caption">
-          <strong>{departments.length} referral sources. One shared care pathway.</strong>
-          <small>{running ? 'Playback begins when model results are ready.' : 'Synthetic service map · routine first appointments'}</small>
+          <strong>Every plan starts with the same waiting list.</strong>
+          <small>{running ? 'You’ll see the results when the tests finish.' : 'Compare staffing, intake and appointment changes with keeping the current service.'}</small>
         </div>
         {running && job && <div className="lab-computation">
           <progress value={job.processed} max={job.total_planned} aria-label="Actual simulation work completed" />
-          <span>{number.format(job.processed)} of {number.format(job.total_planned)} runs complete</span>
+          <span>{number.format(job.processed)} of {number.format(job.total_planned)} plan–future runs complete</span>
         </div>}
         {!running && !busy && <div className="lab-foot">
-          <span><Play size={13} /> Explore Futures to replay a model run</span><span>Normal and stress scenarios</span>
+          <span><Play size={13} /> Test plans to see how waits might change</span>
         </div>}
       </>}
     </section>

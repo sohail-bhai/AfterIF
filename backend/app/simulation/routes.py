@@ -6,8 +6,9 @@ from fastapi import APIRouter, HTTPException, Request
 
 from ..schemas import Key
 from .compare import TimeBudgetReached, compare, prepare, store_result
-from .contracts import Decision, DecisionRequest, JobRequest, JobStatus, PreviewRequest, SimulationResult
+from .contracts import Decision, DecisionRequest, JobRequest, JobStatus, PreviewRequest, RescueOptions, SimulationResult
 from .jobs import Busy
+from .rescue import rescue_options
 
 
 router = APIRouter(prefix="/api")
@@ -65,6 +66,18 @@ def cancel(request: Request, id: Key):
 @router.get("/simulations/results/{id}", response_model=SimulationResult)
 def result(request: Request, id: Key):
     return get_result(request, id)
+
+
+@router.get("/simulations/results/{id}/rescue", response_model=RescueOptions)
+def rescue(request: Request, id: Key, reference_id: Key | None = None):
+    result = get_result(request, id)
+    if result.run_meta.dataset_version != request.app.state.repository.dataset.version:
+        raise HTTPException(422, "Run a comparison against the current dataset before exploring recovery options.")
+    reference = get_result(request, reference_id) if reference_id is not None else None
+    try:
+        return rescue_options(result, reference)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
 
 
 @router.get("/decisions", response_model=list[Decision])

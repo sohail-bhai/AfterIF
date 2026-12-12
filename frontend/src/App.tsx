@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import {
   ArrowDownToLine, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
   ClipboardCheck, Clock3, Database, FileText, FlaskConical, GitFork, History, LayoutGrid, PanelLeftClose, PanelLeftOpen,
@@ -12,6 +13,7 @@ import { Decisions, DraftDrawer } from './components/Decisions'
 import { DemoControls } from './components/DemoControls'
 import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures, SAVED_JOB, SAVED_SUBMISSION } from './components/Futures'
+import { shareLayout } from './components/labModel'
 import { Reports } from './components/Reports'
 import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
 
@@ -283,11 +285,10 @@ function App() {
           </div>
         </header>
         <div className={'page page-' + page}>
-          {page !== 'overview' && page !== 'reports' && <div className="page-intro">
+          {page !== 'overview' && page !== 'reports' && page !== 'planning' && <div className="page-intro">
             <h1>{TITLES[page]}</h1>
-            {page === 'planning' && <p>Compare interventions against the same starting queue and future conditions.</p>}
           </div>}
-          {pageError && <div className="error-banner" role="alert">{pageError}
+          {pageError && <div className="error-banner" role="alert"><div><strong>Workspace unavailable</strong><p>{pageError}</p></div>
             <button className="text-button" onClick={() => { setPageError(''); setRetry((value) => value + 1) }}>Retry</button>
           </div>}
           {(!overview || !metadata) && !pageError && <div className="workspace-loading" role="status">
@@ -296,15 +297,24 @@ function App() {
           </div>}
 
           {page === 'overview' && overview && metadata && <>
-            <AnalystPanel selected={selectedExchange} latestId={exchanges.at(-1)?.answer.message_id}
+            <AnalystPanel selected={selectedExchange}
               suggestions={metadata.supported_questions} departments={metadata.departments} scopeControls={scopeControls}
               findingsOpen={selected && findingsDisclosure[selected.message_id]}
               onFindingsToggle={(id, open) => setFindingsDisclosure((previous) =>
                 previous[id] === open ? previous : { ...previous, [id]: open })}
               inputRef={composer} draft={questionDraft} setDraft={setQuestionDraft}
               onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
-              onPlanning={(answer) => { setSelectedMessageId(answer.message_id); showPage('planning', true) }}
-              onLab={() => showPage('planning', true)}
+              onPlanning={(answer, source) => shareLayout('decision-question', source, () => {
+                flushSync(() => {
+                  setSelectedMessageId(answer.message_id)
+                  showPage('planning', !answer.referenced_simulation_id || !!answer.preview_result_id)
+                })
+                return main.current?.querySelector<HTMLElement>('[data-planning-question]') ?? null
+              })}
+              onLab={(source) => shareLayout('model-plate', source, () => {
+                flushSync(() => showPage('planning', true))
+                return main.current?.querySelector<HTMLElement>('.lab-panel [data-model-plate]') ?? null
+              })}
               onReset={resetConversation} loading={busy || snapshotPending} scopeChanged={scopeChanged}
               error={chatError} offline={offline} providerMode={health?.provider_mode ?? 'demo'}
               challenge={<section className="challenge-strip" aria-label="Competition challenge scenario">
@@ -361,10 +371,10 @@ function App() {
             chatResultId={scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
             onDiscuss={(result) => {
               showPage('overview', true)
-              void ask('Explain why you recommended this intervention and which checks matter most.', result.id)
+              void ask('Explain the plan checks in this comparison.', result.id)
             }}
             onDraft={(result, plan) => setDraft({ result, plan })} /></div>}
-          {page === 'decisions' && health && <Decisions highlight={highlight} onEvidence={openProof} />}
+          {page === 'decisions' && health && <Decisions highlight={highlight} onEvidence={openProof} onPlanning={() => showPage('planning', true)} />}
           {page === 'reports' && overview && metadata && <Reports overview={overview} workspace={metadata.workspace}
             departments={metadata.departments} scopeControls={scopeControls}
             status={snapshotPending ? 'updating' : pageError ? 'error' : 'ready'} openEvidence={openProof} />}
@@ -373,12 +383,12 @@ function App() {
               <div className="section-marker"><Database size={20} /><h2>Synthetic source records</h2></div>
               <p>Alderbridge University is fictitious. The scenario strip summarizes the Team 74 Track 05 challenge.
                 The workspace calculates its measurements from a separate seeded history of routine first appointments.</p>
-              <dl className="receipt-fields">
+              <details className="small-details"><summary>Dataset details</summary><dl className="receipt-fields">
                 <div><dt>Dataset</dt><dd>{metadata.dataset.version}</dd></div>
                 <div><dt>Seed</dt><dd>{metadata.dataset.seed}</dd></div>
                 <div><dt>Published history</dt><dd>{printDate(metadata.dataset.history_start)}–{printDate(metadata.dataset.as_of, true)}</dd></div>
                 <div><dt>Content hash</dt><dd title={metadata.dataset.content_hash}>{metadata.dataset.content_hash.slice(0, 16)}…</dd></div>
-              </dl>
+              </dl></details>
               <p>Department wait comparisons require at least {metadata.minimum_cohort_n} completed waits. Cumulative queue ages start
                 at the original request. Source department identifies where the referral entered the shared routine pool.</p>
               <div className="section-marker"><ReceiptText size={19} /><h2>Reading the evidence</h2></div>

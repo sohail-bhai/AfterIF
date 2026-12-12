@@ -195,6 +195,22 @@ class SimulationResult(Contract):
     closest_plan_id: Key | None = None
 
 
+class RescueOption(Contract):
+    kind: Literal["budget", "timeline", "goal", "staffing"]
+    value: float | None = None
+    plan_id: Key | None = None
+    repriced_cost_inr: int | None = None
+    validated_before: bool = False
+    evidence_ids: list[Key] = Field(default_factory=list)
+    explanation: str
+    tradeoff: str
+
+
+class RescueOptions(Contract):
+    effective_budget_inr: int
+    options: list[RescueOption]
+
+
 class JobStatus(Contract):
     id: Key
     status: Literal["queued", "running", "complete", "partial", "cancelled", "failed"]

@@ -17,6 +17,7 @@ The FastAPI models in backend/app/schemas.py and backend/app/simulation/contract
 | GET /api/simulations/jobs/{id} | Progress, elapsed time, cache hit and eventual result ID |
 | POST /api/simulations/jobs/{id}/cancel | Cooperative cancellation. Send an empty JSON object |
 | GET /api/simulations/results/{id} | Baseline, matching case outcomes and weekly queues, ranked options, exclusions, proofs and run counts |
+| GET /api/simulations/results/{id}/rescue | Evidence-backed changes for a completed parallel run with zero qualifiers. Optionally accepts reference_id for an earlier result in the same workspace |
 | GET, POST /api/decisions | List local decisions or save a draft from a tested plan |
 | GET /api/decisions/{id} | An immutable plan snapshot and its current audit state |
 | POST /api/decisions/{id}/approve | Approve an eligible local draft idempotently. Send an empty JSON object |
@@ -50,3 +51,5 @@ New Parallel Futures results also include a synthetic observed first-wait receip
 The second payload is for POST /api/simulations/jobs. Use /api/overview for the active dataset and scope, then poll the returned job ID. A cache match reuses a complete result for that workspace. Job status values are queued, running, complete, partial, cancelled, and failed. Preview and parallel results each include a model and dataset version.
 
 Requests can set objective to robust, minimum_cost, best_outcome or least_added_capacity. The optional constraints.max_temporary_staff is a hard cap. Standard supports 2–12 samples per scenario. Deep supports 2–16 and the expanded catalogue. Both paths use a shared maximum of 2,400 planned executions, including baseline and validation. The result separately reports candidates tested, exclusions, untested feasible candidates, screening and validation futures, and actual executions.
+
+The rescue response includes effective_budget_inr and a list of options. Each option provides kind (budget, timeline, goal, or staffing), a proposed numeric value where applicable, an optional plan ID and repriced cost, earlier validation provenance, evidence IDs, and a trade-off. The staffing option expands the existing plan search. The rescue endpoint reads the saved results and prices options with the engine's catalogue rules. Choosing a proposal and authorizing it submits a job through the existing endpoint and applies every qualification check.

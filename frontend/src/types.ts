@@ -213,6 +213,17 @@ export type Simulation = {
   objective?: DecisionObjective
   closest_plan_id?: string | null
 }
+export type RescueOption = {
+  kind: 'budget' | 'timeline' | 'goal' | 'staffing'
+  value: number | null
+  plan_id: string | null
+  repriced_cost_inr: number | null
+  validated_before: boolean
+  evidence_ids: string[]
+  explanation: string
+  tradeoff: string
+}
+export type RescueOptions = { effective_budget_inr: number; options: RescueOption[] }
 export type Job = {
   id: string
   status: 'queued' | 'running' | 'complete' | 'partial' | 'cancelled' | 'failed'

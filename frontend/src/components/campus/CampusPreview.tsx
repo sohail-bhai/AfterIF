@@ -19,7 +19,7 @@ function firstPreview() {
   return true
 }
 
-export function CampusPreview({ departments, onOpen }: { departments: Department[]; onOpen: () => void }) {
+export function CampusPreview({ departments, onOpen }: { departments: Department[]; onOpen: (source: HTMLElement | null) => void }) {
   const [paired, setPaired] = useState(false)
   const [visible, setVisible] = useState(false)
   const [entrance, setEntrance] = useState(false)
@@ -57,7 +57,9 @@ export function CampusPreview({ departments, onOpen }: { departments: Department
   return <figure ref={figure} className="future-mark" aria-label="Parallel Futures preview" data-entrance={entrance || undefined}>
     <div className="campus-preview-header">
       <b><BrandMark size={21} /> Parallel Futures</b>
-      <button type="button" className="text-button" onClick={onOpen}>Open simulation lab <ArrowUpRight size={15} /></button>
+      <button type="button" className="text-button" onClick={() => onOpen(stage.current?.querySelector<HTMLElement>('[data-model-plate]') ?? null)}>
+        Compare plans <ArrowUpRight size={15} />
+      </button>
     </div>
     <div className="campus-preview-stage" ref={stage} role="img"
       aria-label={paired ? 'Two illustrative copies of the same campus' : 'Isometric campus with a shared wellbeing centre'}>
@@ -68,6 +70,6 @@ export function CampusPreview({ departments, onOpen }: { departments: Department
       <button type="button" aria-pressed={!paired} onClick={() => switchView(false)}>Shared campus</button>
       <button type="button" aria-pressed={paired} onClick={() => switchView(true)}>Paired futures</button>
     </div>
-    <figcaption>Illustrative campus · compare decisions from the same opening queue</figcaption>
+    <figcaption>Each campus starts with the same waiting list so plans can be compared fairly.</figcaption>
   </figure>
 }

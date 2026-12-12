@@ -164,7 +164,7 @@ export function InspectionSummary({ frame, emphasized, onEmphasis, onReview }: I
       </dl>
       {!baseline && <div className="verdict-actions">
         <button className="lab-button" type="button" onClick={() => onReview('crash', context.plan.plan.id, title.current)}>
-          Open CrashTest <ArrowDownRight size={15} /></button>
+          Check longer waits <ArrowDownRight size={15} /></button>
         <button className="lab-button filled" type="button" onClick={() => onReview('brief', context.plan.plan.id, title.current)}>
           Review decision brief <ArrowRight size={15} /></button>
       </div>}

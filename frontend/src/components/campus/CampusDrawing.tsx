@@ -51,8 +51,9 @@ export function CampusDrawing({ departments, run, time, playing, mobileWorld = n
   }, [departments, time])
 
   useLayoutEffect(() => {
+    const wasExploring = layout.current.exploring
     layout.current = { run, mobileWorld, inspection, previewPair, previewEntrance, exploring }
-    if (!playing) draw.current?.()
+    if (!playing || wasExploring !== exploring) draw.current?.()
   })
 
   useEffect(() => {
@@ -70,5 +71,5 @@ export function CampusDrawing({ departments, run, time, playing, mobileWorld = n
     return () => cancelAnimationFrame(frame)
   }, [onFrame, playing, previewEntrance, time])
 
-  return <canvas ref={canvas} className="campus-drawing" aria-hidden="true" />
+  return <canvas ref={canvas} className="campus-drawing" data-model-plate aria-hidden="true" />
 }

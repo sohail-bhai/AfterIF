@@ -40,7 +40,7 @@ export function InvestigationMap({ steps, pending }: { steps: ToolStep[]; pendin
             </button><span className="sr-only">{node(step)[1]}</span>
           </li>)}
         </ol>
-      </> : <span role="status" className="trace-wait"><span className="spinner" /> Waiting for completed checks</span>}
+      </> : <span role="status" className="trace-wait"><span className="spinner" /> Checking the service records…</span>}
     </div>
     <p id={detail} className="trace-detail" hidden={!selected}>
       {selected && <><b>{node(selected)[1]}</b><span>{selected.elapsed_ms} ms</span></>}

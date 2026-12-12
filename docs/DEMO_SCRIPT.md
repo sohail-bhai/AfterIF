@@ -1,26 +1,16 @@
-# Competition demonstration
+# Running product walkthrough
 
-Aim for a five-to-six-minute product walkthrough inside the ten-minute competition slot. Start at 1920 × 1080 when sharing a screen. The local app runs at [127.0.0.1:8000](http://127.0.0.1:8000/).
+Use a fresh session from **Demo controls** and choose the offline analyst. Start from the seeded 12 October–6 December 2026 history at [127.0.0.1:8000](http://127.0.0.1:8000/).
 
-| Walkthrough | Show |
-| --- | --- |
-| 0:00–0:40 | Establish the challenge with +40% referrals, 12 fragmented departments and a typical three-week wait. Name the leader's decision. |
-| 0:40–1:30 | Ask why first appointments take so long. Show the completed investigation steps, changing charts and a receipt for the historical 21-day median. |
-| 1:30–2:15 | Select **Try a 20-day goal**, then **Compare interventions**. Confirm eight weeks, ₹2,00,000 and no permanent hiring. Temporary staffing remains available. |
-| 2:15–2:55 | Click **Explore Futures**, then **Expand lab**. Use **Replay** to start again in the expanded view. The seven stages take about 13 seconds. Under 20% higher demand, point out how the no-action queue grows and the slot-recovery queue falls. |
-| 2:55–4:05 | Open **CrashTest** and choose **Compare expedited intake**. The whole-horizon medians are 21.4 and 21.1 days. The reveal shows 54.2% of completed visits over 21 days with expedited intake, compared with 45.9% with slot recovery. The average counts are 739.6 of 1,364.5 and 622.0 of 1,355.1. Open **Cohort proof** for department-level evidence. |
-| 4:05–5:25 | Open the **Decision brief**. Show the observed 21-day median, the 37.4-day no-action projection and the 18.5-day projection with slot recovery. Review what passed, then draft and approve the plan locally. Point out the owner, review date and awaiting-data state. |
-| 5:25–5:45 | Close with the decision the lead can make. Use the fragile case during questions if the panel wants to see the system challenge a target. |
+1. In **Workspace**, choose **Why are first appointments taking so long?** Read the finding and open the evidence for the historical 21-day median.
+2. Select **Set a service goal**. Keep the 20-day goal, eight weeks, ₹2,00,000 and no permanent hiring. The default uses Standard search, four samples per scenario, Normal conditions and Demand +20%, and seed 74.
+3. Select **Test plans**. Future Explorer plays back the completed results. It shows the tested count, screens out plans that miss the checks and carries the qualifying campus into the comparison. In the wellbeing-centre close-up, use the opening queue marker and the booked and unused slot guides to compare campuses. **Skip animation** goes to the verdict. **Inspect futures** lets you change scenario and week.
+4. Open **Check longer waits**, then **Compare waits over 21 days**. In the prepared comparison, the two modeled medians are 21.4 and 21.1 days. Of completed first visits, 54.2% and 45.9%, respectively, waited over 21 days. Pending referrals have their own denominator.
+5. Open **Decision brief** and choose **Challenge this decision**. Change the budget to ₹1,85,000 and **Retest plans**. The original campus stays in view while the progress bar reports the live job. When zero plans qualify, open **Find a way forward** and use **Find on frontier** to inspect the excluded plan and its earlier evidence. Choose the ₹7,250 increase and authorize the new run to check qualification with a ₹1,92,250 cap. Scroll to the updated brief to inspect results and evidence.
 
-## Reproducible comparisons
+## Reproducible outcomes
 
-Use the 12 October–6 December 2026 history, eight weeks, ₹2,00,000, no permanent hiring, the resilience objective and seed 74. Keep four samples per scenario. **Demo controls** can start a fresh session for each rehearsal or select the local analyst on a machine with a provider configured.
+- **Primary walkthrough, 20 days.** The original run qualifies four temporary staff plus slot recovery at ₹1,92,250, with an 18.5-day modeled median near the end versus 37.4 days under no action. The lower budget rules out that plan. Four temporary staff alone is the closest tested plan and misses the demand and staffing check. The authorized return to ₹1,92,250 qualifies the original plan in the seeded model.
+- **Multiple-qualifier regression, 40 days.** The original run qualifies two plans. The ₹1,85,000 retest qualifies four temporary staff alone and three temporary staff plus slot recovery. Use **Review updated decision** to inspect the new top plan and test the approval path.
 
-- **Prepared 20-day goal.** With Standard, Normal and Demand +20%, the 158-run comparison qualified four temporary staff plus slot recovery at a modeled ₹1,92,250. The guarded target was reached in four of four normal samples and three of four higher-demand samples. The modeled final-period median was 18.5 days versus 37.4 with no action. Average pending referrals were 390.8 versus 923.6.
-- **Infeasible under the tested conditions.** Set 10 days. In **Advanced settings**, select Deep and all five named scenarios. The bounded benchmark tested 118 interventions in 2,395 runs. No option qualified. The closest tested mean final-period median was 22.6 days. The comparison identifies feasible combinations outside its execution budget.
-
-The historical median uses completed visits from the source records. The future medians average the final four weeks' medians across the matched futures. The lab particles represent the modeled queue and completion proportions. CrashTest's two populations each use 100 dots, rounded to the nearest percent. Its printed percentages use average counts and the completed-visit totals. Pending referrals use their own denominator.
-
-If the provider or internet is unavailable, use the offline analyst from **Demo controls**. The starter prompts, receipts, simulation and approval all work on loopback. **Skip animation** moves directly to the verdict. Reduced-motion users can navigate individual stages without automatic playback.
-
-The captioned emergency recording is saved locally in `.afterif/final-presentation/AfterIF-Walkthrough.mp4`. Fresh screenshots are in the `screenshots` and `laptop` folders beside it.
+The history uses completed visits in the synthetic source records. The decision projections average final-period medians across simulated conditions. Campus agents represent aggregate referral and appointment activity. Slot capacity covers the modeled horizon. CrashTest's dots represent rounded percentages, while its printed figures use the modeled average counts. The recorded 20-day walkthrough and screenshots are in `AFTERIF-Final-Visual-Review` alongside the source archive.

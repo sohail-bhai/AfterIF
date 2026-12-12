@@ -9,7 +9,6 @@ import { CampusPreview } from './campus/CampusPreview'
 
 type Props = {
   selected?: Exchange
-  latestId?: string
   suggestions: string[]
   departments: Department[]
   findingsOpen?: boolean
@@ -21,8 +20,8 @@ type Props = {
   setDraft: Dispatch<SetStateAction<string>>
   onAsk: (question: string) => Promise<boolean>
   onReset: () => void
-  onPlanning: (answer: Answer) => void
-  onLab: () => void
+  onPlanning: (answer: Answer, source: HTMLElement | null) => void
+  onLab: (source: HTMLElement | null) => void
   onEvidence: (ids: string[]) => void
   loading: boolean
   scopeChanged: boolean
@@ -33,7 +32,6 @@ type Props = {
   pendingQuestion: string
 }
 
-const PREPARED_GOAL = 'Can we reach a median first wait of 20 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?'
 const CHART_BREAKDOWNS: Readonly<Record<string, readonly string[] | undefined>> = {
   weekly_activity: ['referrals', 'throughput'],
   department_wait: ['first_wait'],
@@ -90,7 +88,7 @@ function observedFigures(answer: Answer) {
   const count = (value: number | null, description: string) => value === null ? undefined : number.format(value) + ' ' + description
   return [
     { label: 'Median first wait', value: numericValue(wait?.value, 'median_days'), unit: 'days',
-      note: p90 === null ? 'Among attended first visits' : 'P90 ' + number.format(p90) + ' days', receipts: [wait] },
+      note: p90 === null ? 'Half of completed first visits were within this wait' : '9 in 10 completed first visits were within ' + number.format(p90) + ' days', receipts: [wait] },
     { label: intake === null ? 'First appointments attended' : 'New referrals', value: intake ?? completed,
       note: intake === null ? 'During the reporting period' : count(completed, 'first appointments attended'),
       receipts: [referrals, attendance] },
@@ -105,12 +103,13 @@ function focusContent(element: HTMLElement | null) {
   element.focus({ preventScroll: true })
 }
 
-export function ContextSummary({ context }: { context: Context }) {
+function ContextSummary({ context, departments }: { context: Context; departments: Department[] }) {
   const { scope, constraints, target } = context
+  const names = (ids: string[]) => ids.map((id) => departments.find((department) => department.id === id)?.name ?? id).join(', ')
   return <div className="context-summary" aria-label="Conversation context">
     <span>{printDate(scope.period.start)}–{printDate(scope.period.end)}</span>
-    {scope.department_ids.length > 0 && <span>{scope.department_ids.join(', ')}</span>}
-    {scope.excluded_department_ids.length > 0 && <span>Excludes {scope.excluded_department_ids.join(', ')}</span>}
+    {scope.department_ids.length > 0 && <span>{names(scope.department_ids)}</span>}
+    {scope.excluded_department_ids.length > 0 && <span>Excludes {names(scope.excluded_department_ids)}</span>}
     {constraints.budget_inr !== null && <span>Budget {rupees.format(constraints.budget_inr)}</span>}
     {constraints.hiring_policy === 'no_permanent' && <span>No permanent hiring</span>}
     {constraints.hiring_policy === 'none' && <span>No additional staffing</span>}
@@ -120,11 +119,12 @@ export function ContextSummary({ context }: { context: Context }) {
   </div>
 }
 
-export function AnalystPanel({ selected, latestId, suggestions, departments, findingsOpen, onFindingsToggle, scopeControls, challenge, inputRef, draft, setDraft,
+export function AnalystPanel({ selected, suggestions, departments, findingsOpen, onFindingsToggle, scopeControls, challenge, inputRef, draft, setDraft,
   onAsk, onReset, onPlanning, onLab, onEvidence, loading, scopeChanged, error, providerMode, offline, progress, pendingQuestion }: Props) {
   const [expanded, setExpanded] = useState<string | null>(null)
   const [related, setRelated] = useState<string[]>([])
   const form = useRef<HTMLFormElement>(null)
+  const questionHeading = useRef<HTMLHeadingElement>(null)
   const origin = useRef<number | null>(null)
   const moving = useRef<Animation | null>(null)
   const answer = selected?.answer
@@ -174,22 +174,22 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, fin
             aria-label="New conversation" onClick={onReset} disabled={loading}><RotateCcw size={15} /><span>New investigation</span></button>
         </div>}
       </div>
-      <h1 id="analyst-title">{question || 'What should change?'}</h1>
-      {answer && !pendingQuestion ? <ContextSummary context={answer.context} /> : !active &&
-        <p className="welcome-copy">Explore before you decide. Investigate first-appointment access and compare what could change it.</p>}
+      <h1 id="analyst-title" ref={questionHeading}>{question || 'Improve access to student wellbeing support'}</h1>
+      {answer && !pendingQuestion ? <ContextSummary context={answer.context} departments={departments} /> : !active &&
+        <p className="welcome-copy">Find out why students wait for a first appointment. Compare staffing and appointment changes before deciding what to try.</p>}
     </header>
 
-    {(pendingQuestion || steps.length > 0) && <InvestigationMap key={question} steps={steps} pending={!!pendingQuestion} />}
+    {pendingQuestion && <InvestigationMap key={question} steps={steps} pending />}
     {!pendingQuestion && answer && <article className="investigation-answer" key={answer.message_id}>
       <p className="answer-conclusion">{answer.summary}{!!answer.summary_evidence_ids?.length && <button
         className="inline-proof" aria-label="Open evidence for the answer"
-        onClick={() => onEvidence(answer.summary_evidence_ids ?? [])}>Proof <ArrowUpRight size={13} /></button>}</p>
-      {answer.simulation_offer && <button className="button primary plan-link" disabled={loading} onClick={() => onPlanning(answer)}>
-        <GitFork size={17} /> Compare interventions <ArrowRight size={16} />
+        onClick={() => onEvidence(answer.summary_evidence_ids ?? [])}>Evidence <ArrowUpRight size={13} /></button>}</p>
+      {answer.simulation_offer && <button className="button primary plan-link" disabled={loading} onClick={() => onPlanning(answer, questionHeading.current)}>
+        <GitFork size={17} /> {answer.referenced_simulation_id && !answer.preview_result_id ? 'Return to plan comparison' : 'Compare plans'} <ArrowRight size={16} />
       </button>}
-      {answer.message_id === latestId && answer.intent === 'investigate' && !answer.context.target && !answer.simulation_offer &&
-        <button className="button primary plan-link" disabled={loading} onClick={() => void ask(PREPARED_GOAL)}>
-          <ChartNoAxesCombined size={17} /> Try a 20-day goal <ArrowRight size={16} />
+      {answer.intent === 'investigate' && !answer.simulation_offer &&
+        <button className="button primary plan-link" disabled={loading} onClick={() => onPlanning(answer, questionHeading.current)}>
+          <ChartNoAxesCombined size={17} /> Set a service goal <ArrowRight size={16} />
         </button>}
       {figures.length > 0 && <section className="analysis-figures" aria-label="Verified figures">
         <h2>Synthetic records</h2>
@@ -247,13 +247,16 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, fin
         </div>)}
       </div>}
       <div className="investigation-details">
-        {!!answer.next_steps?.length && <details className="small-details"><summary>Operational next steps</summary>
+        {!!answer.next_steps?.length && <details className="small-details"><summary>Other next steps</summary>
           <ul>{answer.next_steps.map((item, index) => <li key={index}>{item.text}{item.evidence_ids.length > 0 &&
             <button className="inline-proof" aria-label={'Open evidence for next step ' + (index + 1)}
               onClick={() => onEvidence(item.evidence_ids)}><ArrowUpRight size={14} />Proof</button>}</li>)}</ul>
         </details>}
         {answer.limitations.length > 0 && <details className="small-details">
-          <summary>Limitations</summary><ul>{answer.limitations.map((line) => <li key={line}>{line}</li>)}</ul>
+          <summary>What these records can tell us</summary><ul>{answer.limitations.map((line) => <li key={line}>{line}</li>)}</ul>
+        </details>}
+        {steps.length > 0 && <details className="small-details"><summary>How this answer was checked</summary>
+          <InvestigationMap steps={steps} pending={false} />
         </details>}
       </div>
     </article>}
@@ -283,15 +286,15 @@ export function AnalystPanel({ selected, latestId, suggestions, departments, fin
         'Updating the reporting scope…' : 'The next question uses the selected reporting scope.'}</p>}
     </form>
 
-    {!active && challenge}
     {!active && <div className="starter-questions">
-      <h2>Suggested investigations</h2>
-      <div className="suggestions">{suggestions.slice(0, 3).map((suggestion, index) => {
-        const Icon = [ChartNoAxesCombined, GitFork, ArrowDownRight][index]
+      <h2>Start with a question</h2>
+      <div className="suggestions">{suggestions.map((suggestion, index) => {
+        const Icon = [ChartNoAxesCombined, GitFork, ArrowDownRight][index % 3]
         return <button key={suggestion} className="suggestion" type="button" disabled={loading}
           onClick={() => void ask(suggestion)}><Icon size={18} /><span>{suggestion}</span><ArrowUpRight size={15} /></button>
       })}</div>
     </div>}
+    {!active && challenge}
     {!active && <CampusPreview departments={departments} onOpen={onLab} />}
   </section>
 }

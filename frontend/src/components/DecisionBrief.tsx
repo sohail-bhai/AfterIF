@@ -1,6 +1,9 @@
-import { ArrowDownRight, ArrowRight, CheckCircle2, ClipboardCheck, FileText, GitFork, ReceiptText, ShieldCheck } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowDownRight, ArrowRight, CheckCircle2, CircleAlert, ClipboardCheck, FileText, GitFork, ReceiptText, ShieldCheck } from 'lucide-react'
 import { number, printDate, rupees } from '../api'
 import type { GoalMetric, Outcome, Overview, PlanResult, Simulation } from '../types'
+import { campusThumbnail } from './campus/site'
+import { checkLabel, closestTestedPlanLabel } from './labModel'
 
 const GOAL_METRICS: Record<GoalMetric, { key: keyof Outcome; label: string; unit: string }> = {
   median_first_wait_days: { key: 'final_four_week_median_days', label: 'Final-period median wait', unit: 'days' },
@@ -17,14 +20,18 @@ const RANKING = {
   least_added_capacity: 'the fewest added scheduled slots',
 }
 
-export function DecisionBrief({ result, overview, option, disabled, onEvidence, onDraft, onDiscuss }: {
+export function DecisionBrief({ result, overview, option, disabled, stale, onEvidence, onDraft, onDiscuss, onEdit, onChallenge, tools }: {
   result: Simulation
   overview: Overview
   option?: PlanResult
   disabled: boolean
+  stale: boolean
   onEvidence: (ids: string[]) => void
   onDraft: (plan: PlanResult) => void
   onDiscuss: () => void
+  onEdit: () => void
+  onChallenge?: () => void
+  tools?: ReactNode
 }) {
   const reference = result.baseline.outcome
   const forecast = option?.outcome
@@ -40,10 +47,19 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
   const after = forecast?.final_four_week_median_days ?? null
   const improvement = before !== null && after !== null ? before - after : null
   const largestMedian = Math.max(historicalMedian ?? 0, before ?? 0, after ?? 0, 1)
-  const medianColumns = [
+  const tickStep = largestMedian < 20 ? Math.ceil(largestMedian / 4) : Math.ceil(largestMedian / 20) * 5
+  const scale = tickStep * 4
+  const preview = result.run_meta.mode === 'preview'
+  const complete = result.run_meta.status === 'complete'
+  const noPlanPassed = !preview && complete && !result.candidates.some((candidate) => candidate.eligible)
+  const closest = noPlanPassed && option?.plan.id === result.closest_plan_id
+  const canApprove = !preview && complete && option?.eligible === true
+  const approvalWithheld = !stale && !preview && !canApprove
+  const planLabel = canApprove ? 'Selected intervention' : closest ? closestTestedPlanLabel : 'Tested plan — not recommended'
+  const medianRows = [
     { label: 'Historical median', source: 'Synthetic records', value: historicalMedian, kind: 'historical' },
     { label: 'No action', source: 'Modeled future', value: before, kind: 'no-action' },
-    { label: 'Selected intervention', source: 'Modeled future', value: after, kind: 'with-plan' },
+    ...(option ? [{ label: planLabel, source: 'Modeled future', value: after, kind: 'with-plan' }] : []),
   ]
   const second = primary.key === 'pending'
     ? { key: 'p90_wait_days' as const, label: 'Completed-visit P90', unit: 'days' }
@@ -52,43 +68,71 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
   const excluded = result.rejected[0]
   const measured = option?.guardrails.filter((gate) => ['Effectiveness', 'Equity', 'Resilience'].includes(gate.name)) ?? []
   const evidenceLimit = option?.guardrails.find((gate) => gate.name === 'Evidence' && gate.status === 'not_assessed')
-  const canApprove = option?.eligible === true && result.run_meta.status === 'complete'
-  const heading = result.run_meta.mode === 'preview' ? 'Quick preview' :
+  const firstMiss = option?.guardrails.find((gate) => gate.name !== 'Evidence' && gate.status !== 'pass')
+  const previewOutcome = result.candidates.length === 0 ? 'The limits ruled out all plans before testing.' :
+    result.candidates.some((plan) => plan.target_fraction > 0) ? 'A plan met the goal and service limits in this preview.' :
+      'No tested plan met the goal and service limits in this preview.'
+  const specimen = option && result.run_meta.mode === 'parallel' ? campusThumbnail(option.plan) : undefined
+  const heading = stale ? 'Previous decision brief' : preview ? 'Quick preview' : noPlanPassed ? 'No plan qualified' :
     canApprove && option.plan.id === result.qualifying_plan_id ? 'Recommended intervention' :
       canApprove ? 'Qualified alternative' : 'Decision brief'
-  const summary = canApprove ? 'Passed the operational gates and independent seed check.' :
-    result.run_meta.mode === 'preview' ? (result.candidates.some((plan) => plan.target_fraction > 0) ?
-      'At least one option reached the guarded goal in this preview. Explore Futures to test qualification.' :
-      'The tested options fell short of the guarded goal in this preview.') :
-    result.run_meta.status === 'partial' ? 'Local approval requires a completed run.' :
-    option ? 'This intervention fell short of qualification for local approval.' :
-      'The run found no qualifying intervention.'
-  return <section className="decision-brief" aria-labelledby="executive-title" data-mode={result.run_meta.mode}>
+  const summary = stale ? 'This result used the previous goal and limits. Test the new settings to check which plans pass.' :
+    canApprove ? 'This plan met the goal and service checks on a fresh set of simulated conditions.' :
+    preview ? previewOutcome + ' Use Test plans to check more than one set of conditions.' :
+    !complete ? 'Testing ended before we could confirm which plans passed.' :
+    firstMiss ? (firstMiss.status === 'fail' ? 'The plan missed the check for ' : 'The model could not assess the check for ') +
+      checkLabel(firstMiss.name).toLowerCase() + '.' :
+      option ? 'This plan did not pass every check needed for local review.' : 'Your limits ruled out every available plan before testing.'
+  const actions = <div className="brief-actions">
+    {(!canApprove || stale) && <button className="button primary" onClick={onEdit} disabled={disabled}>Edit goal and limits <ArrowRight size={16} /></button>}
+    {option && !stale && <button className={'button ' + (canApprove ? 'primary' : 'secondary')} onClick={() => onDraft(option)} disabled={disabled}>
+      <FileText size={16} /> {canApprove ? 'Draft action plan' : 'Save review draft'} <ArrowRight size={16} />
+    </button>}
+    {onChallenge && <button className="button secondary" onClick={onChallenge}><GitFork size={16} /> Challenge this decision</button>}
+    <button className="button secondary" onClick={() => onEvidence([
+      ...(historical ? [historical.id] : []), ...result.baseline.evidence_ids, ...(option?.evidence_ids ?? []),
+    ])}><ReceiptText size={16} /> View evidence</button>
+    <button className="text-button" onClick={onDiscuss} disabled={disabled || stale}>Ask about the overall comparison <ArrowRight size={15} /></button>
+  </div>
+  return <section className="decision-brief" aria-labelledby="executive-title" data-mode={result.run_meta.mode}
+    data-withheld={approvalWithheld || stale || undefined}>
     <header className="decision-masthead">
       <div className="brief-caption"><ClipboardCheck size={17} />
         <h2 id="executive-title">{heading}</h2>
-        <span>{result.run_meta.mode === 'preview' ? 'One modeled comparison' : 'Executive decision brief'}</span>
       </div>
       <div className="brief-headline">
-        <span className="brief-state">{canApprove ? <CheckCircle2 size={17} /> : <GitFork size={17} />}
-          {canApprove ? 'Eligible for local approval' : option ? 'Under review' : 'All options excluded'}</span>
-        <h3 data-brief-title>{option?.plan.label ?? 'Revisit the goal and operating constraints'}</h3>
-        <p>{summary}</p>
+        <span className="brief-state">{canApprove && !stale ? <CheckCircle2 size={17} /> : approvalWithheld ? <CircleAlert size={17} /> : <GitFork size={17} />}
+          {stale ? 'Needs a new test' : canApprove ? 'Eligible for local approval' : approvalWithheld ? 'Approval withheld' : option ? 'Tested plan' : 'No plans tested'}</span>
+        <h3 data-brief-title>{option?.plan.label ?? 'Revisit the goal and limits'}</h3>
+        {!approvalWithheld && <p>{summary}</p>}
       </div>
+      {specimen && <img className="review-model" data-review-model src={specimen} alt="" width="280" height="168" />}
     </header>
+      {approvalWithheld && <section className="brief-approval-hold" aria-label="Why approval is withheld">
+        <h4>{firstMiss ? checkLabel(firstMiss.name) : 'Operational checks'}</h4>
+        <p>{firstMiss?.explanation ?? summary}</p>
+        {actions}
+      </section>}
+      {approvalWithheld && tools}
       {result.run_meta.mode === 'parallel' && <section className="brief-waits" aria-label="Median first-appointment wait comparison">
         <header><h4>Median first-appointment wait</h4>
-          {improvement !== null && improvement > 0 && <span className="brief-improvement"><ArrowDownRight size={17} />
+          {canApprove && !stale && improvement !== null && improvement > 0 && <span className="brief-improvement"><ArrowDownRight size={17} />
             {number.format(improvement)} days shorter vs no action</span>}
         </header>
-        <dl className="brief-wait-grid">
-          {medianColumns.map(({ label, source, value, kind }) => <div key={kind} className={'brief-wait-card ' + kind}>
+        <p className="sr-only">All three waits use a common scale from zero to {number.format(scale)} days.</p>
+        <dl className="brief-wait-grid" data-scale-max={scale}>
+          {medianRows.map(({ label, source, value, kind }) => <div key={kind} className={'brief-wait-card ' + kind}>
             <dt>{label}</dt>
-            <dd><strong>{reading(value)}</strong>{value !== null && <span> days</span>}</dd>
-            <small>{source}</small>
-            {value !== null && <div className="brief-wait-track" aria-hidden="true"><i style={{ width: value / largestMedian * 100 + '%' }} /></div>}
+            <dd><span className="brief-wait-number"><strong>{reading(value)}</strong>{value !== null && ' days'}</span>
+              <small>{source}</small>
+              <span className="brief-wait-track" aria-hidden="true">
+                {value !== null && <i style={{ width: value / scale * 100 + '%' }} />}
+              </span>
+            </dd>
           </div>)}
         </dl>
+        <div className="brief-wait-axis" aria-hidden="true">{[0, 1, 2, 3, 4].map((tick) =>
+          <span key={tick}>{number.format(tick * tickStep)}{tick === 4 && ' days'}</span>)}</div>
         <p className="brief-wait-scope">{historical && <span>Historical period {printDate(historical.scope.period.start)} to {printDate(historical.scope.period.end, true)}. </span>}
           Projections average the last {Math.min(4, result.target.horizon_weeks)} weeks’ median across modeled futures.</p>
       </section>}
@@ -113,26 +157,18 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
         {constraints?.max_overtime_hours != null && <li>Up to {constraints.max_overtime_hours} overtime hours</li>}
         {constraints?.max_lead_weeks != null && <li>Lead time up to {constraints.max_lead_weeks} weeks</li>}
       </ul>}
-      <div className="brief-actions">
-        {option && <button className="button primary" onClick={() => onDraft(option)} disabled={disabled}>
-          <FileText size={16} /> {canApprove ? 'Draft action plan' : 'Save review draft'} <ArrowRight size={16} />
-        </button>}
-        <button className="button secondary" onClick={() => onEvidence([
-          ...(historical ? [historical.id] : []), ...result.baseline.evidence_ids, ...(option?.evidence_ids ?? []),
-        ])}>
-          <ReceiptText size={16} /> Read decision proof
-        </button>
-        <button className="text-button" onClick={onDiscuss} disabled={disabled}>Ask about this comparison <ArrowRight size={15} /></button>
-      </div>
+      {!approvalWithheld && actions}
+      {!approvalWithheld && tools}
     </div>
-    <aside className="brief-rationale">
-      <div className="section-marker"><ShieldCheck size={19} /><h3>What the checks found</h3></div>
+    <details className="brief-rationale">
+      <summary><ShieldCheck size={17} /> Why the plan {canApprove ? 'passed' : 'fell short'}</summary>
       {canApprove && option.plan.id === result.qualifying_plan_id && <p className="ranking-note">
         The search prioritized {RANKING[result.objective ?? 'robust']} among tested options.
       </p>}
       {measured.length > 0 ? <ul className="brief-checks">
-        {measured.map((gate) => <li key={gate.name}><b>{gate.name}</b><p>{gate.explanation}</p></li>)}
-      </ul> : <p className="brief-empty">Static constraints left only the no-action reference for this run.</p>}
+        {measured.map((gate) => <li key={gate.name}><b>{checkLabel(gate.name)}</b><p>{gate.explanation}</p></li>)}
+      </ul> : <p className="brief-empty">{option ? 'The saved comparison has limited assessment coverage.' :
+        'Static constraints left only the no-action reference for this run.'}</p>}
       {evidenceLimit && <p className="brief-evidence-limit">{evidenceLimit.explanation}</p>}
       <details className="brief-details">
         <summary>Alternatives and assumptions</summary>
@@ -143,7 +179,7 @@ export function DecisionBrief({ result, overview, option, disabled, onEvidence, 
         <p>{result.validation}</p>
         <ul>{result.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
       </details>
-    </aside>
+    </details>
     </div>
   </section>
 }

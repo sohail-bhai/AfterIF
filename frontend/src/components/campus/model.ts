@@ -1,5 +1,4 @@
 import type { Plan, PlanResult, QueuePoint, ScenarioName, Simulation } from '../../types'
-import { colors } from '../../theme'
 import { preferredPlan } from '../labModel'
 
 export const ACTS = [
@@ -7,8 +6,8 @@ export const ACTS = [
   { name: 'Populate', title: 'Referrals converge on a shared queue.', duration: 1700 },
   { name: 'Branch', title: 'Copy the campus, keep the opening queue.', duration: 1750 },
   { name: 'Activate', title: 'Change the operation in each future.', duration: 1550 },
-  { name: 'Evolve', title: 'Follow the queue through time.', duration: 3550 },
-  { name: 'Stress-test', title: 'Compare queues under stress.', duration: 2450 },
+  { name: 'Evolve', title: 'See where the waiting list grows or clears.', duration: 3550 },
+  { name: 'Stress-test', title: 'Watch the wellbeing queues under stress.', duration: 2450 },
   { name: 'Screen', title: 'Check which plans hold up.', duration: 1600 },
   { name: 'Decide', title: 'Bring the modeled decision into focus.', duration: 850 },
 ] as const
@@ -29,20 +28,13 @@ export function locate(time: number): Cursor {
 export type CampusRun = ReturnType<typeof campusRun>
 export type ScenarioSample = PlanResult['scenarios'][number]
 
-function searchGroups(result: Simulation, shown: PlanResult[]) {
-  const featured = new Set(shown.map(({ plan }) => plan.id))
-  const marks = (plans: { plan: Plan }[]) => plans.map(({ plan }) => ({ name: plan.label, featured: featured.has(plan.id) }))
-  return [
-    { label: 'Excluded', color: colors['amber-light'], marks: marks(result.rejected) },
-    { label: 'Non-qualifying', color: colors['slate-light'], marks: marks(result.candidates.filter(({ eligible }) => !eligible)) },
-    { label: 'Qualifying', color: colors['success-light'], marks: marks(result.candidates.filter(({ eligible }) => eligible)) },
-    { label: 'Feasible, untested', color: colors['lab-muted'], marks: Array.from({ length: result.run_meta.feasible_untested },
-      () => ({ name: 'Feasible, untested intervention', featured: false })) },
-  ]
+export function qualifiedPlans(result: Simulation) {
+  return result.run_meta.status === 'complete' ? result.candidates.filter(({ eligible }) => eligible) : []
 }
 
-export function campusRun(result: Simulation) {
-  const choice = preferredPlan(result)
+export function campusRun(result: Simulation, featuredPlanId?: string | null) {
+  const featured = featuredPlanId ? qualifiedPlans(result).find(({ plan }) => plan.id === featuredPlanId) : undefined
+  const choice = featured ?? preferredPlan(result)
   const remaining = result.candidates.filter((candidate) => candidate !== choice)
   const contrast = remaining.find((candidate) => candidate.guardrails.some((guard) => guard.status === 'fail')) ?? remaining[0]
   const plans = [result.baseline, ...(choice ? [choice] : []), ...(contrast ? [contrast] : [])]
@@ -67,8 +59,7 @@ export function campusRun(result: Simulation) {
   const samples = worlds.flatMap(({ reference, stress }) => [reference, stress])
   const allSamples = [result.baseline, ...result.candidates].flatMap(({ scenarios }) => scenarios)
   return {
-    result, choice, opening, worlds, reference, stress, alternatives: remaining,
-    searchGroups: searchGroups(result, plans), horizon,
+    result, choice, opening, worlds, reference, stress, alternatives: remaining, horizon,
     maximum: Math.max(1, opening ?? 0, ...samples.flatMap((sample) =>
       sample ? [sample.outcome.pending, ...(sample.queue ?? []).map(({ pending }) => pending)] : [])),
     maximumSlots: Math.max(1, ...allSamples.map(({ outcome }) => outcome.available_slots)),

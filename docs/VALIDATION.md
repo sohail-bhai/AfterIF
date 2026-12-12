@@ -1,5 +1,125 @@
 # Validation · 11 December 2026
 
+## Linked frontier and budget preview
+
+Ran the production app in Edge at 1920 × 1080, 1440 × 900, 1366 × 768 and 390 × 844. Compared the 1440 × 900 walkthrough and three frontier states with the previous chart and inspector. The phone run exercised touch selection, the plan-cost shortcut and the retest. The desktop regression exercised pointer dragging, arrow keys, exact rupee entry, invalid input and keyboard submission. Each capture used the loopback server with external requests blocked and reported zero page errors or horizontal overflow. The returning mark animated over 480 ms at 1440 × 900 and appeared without visible motion in reduced-motion mode.
+
+The 20-day, eight-week run started at ₹2,00,000 and completed 158 simulations. The ₹1,85,000 challenge completed 142 and found no qualifying plan. Its closest tested plan projected a 19.3-day near-end median but met the goal and service checks in 25% of the higher-demand runs. Selecting the excluded ₹1,92,250 plan kept its marker on the cost rail and showed a layout without an active-run projection. Changing the preview made no job requests and left all qualification states in place.
+
+**Test this budget** submitted one job with only the budget changed. Its 150 simulations qualified four temporary staff plus slot recovery at ₹1,92,250. The marker moved into the outcome plot and the inspected campus returned with the recorded projection. Reloading restored the inspected plan and campus condition. Restoring the original ₹2,00,000 settings reused that earlier result ID. Inspection and retesting left approval in the separate decision workflow.
+
+The campus view defaults to Demand +20% when recorded. Under that condition, the no-action queue ended at a modeled 1,039.8 pending referrals. Four temporary staff alone ended at 464, and the recovered plan ended at 432. The campus views pair the same condition and use shared queue and appointment-capacity scales. Appointment capacity is a whole-horizon measure. The chart retains the active result’s goal metric and cost scale while previewing. An exact cap beyond the chart is identified as off scale. A plan outside the revised search retains its recorded cost on the rail without gaining a new projection.
+
+The production build, all 27 Edge tests, all 35 backend tests, CI-pinned Ruff and the checkpoint diff check passed. The backend suite emitted its existing Starlette TestClient deprecation warning. Screenshots and the 35.56-second walkthrough are under `.afterif/linked-frontier/capture/`. The MP4 decoded in full at 25 fps.
+
+## Decision Rescue and Intervention Frontier
+
+Started `codex/decision-rescue` after checking the previous visual source ZIP against all 94 source files in the working tree. Ran the saved-results analysis and each authorized recovery through the live application on the seed-74 synthetic dataset. The original 20-day, eight-week run at ₹2,00,000 completed 158 simulations and qualified four temporary staff plus slot recovery. Its ₹1,92,250 modeled cost exceeded the revised ₹1,85,000 limit. That challenge completed 142 simulations and returned zero qualifiers.
+
+| Authorized change from the ₹1,85,000 run | Executions | Observed qualification |
+| --- | ---: | --- |
+| Increase the cap by ₹7,250 to ₹1,92,250 | 150 | Four temporary staff plus slot recovery returned to the tested set and qualified. |
+| Extend the horizon from eight to nine weeks | 134 | Zero plans qualified. The suggested plan repriced to ₹1,83,000 under the existing catalogue. |
+| Change the median-wait target from 20 to 21 days | 142 | Four temporary staff qualified. |
+| Use the wider catalogue of eligible staffing, intake, and slot-recovery combinations | 990 | Zero plans qualified. |
+
+Each job sent only the selected change. Opening the rescue panel, browsing the frontier and inspecting projections submitted no new jobs. A repeated budget recovery with identical inputs reused the completed result through the existing cache. The browser inspected the excluded plan on the cost-only rail, opened its earlier projection, selected tested outcomes, and confirmed that a qualifying recovery still requires the separate draft and approval workflow. Desktop and 390-pixel phone runs passed horizontal bounds checks with loopback-only requests and zero browser errors.
+
+Compared saved results from before and after this work for the original 20-day case and its ₹1,85,000 challenge. Both matched on prices, weekly queues, modeled outcomes, exclusions, qualification and guardrail statuses. An Edge run with motion enabled verified the transitions into the challenged and recovered results, the plan-return reveal, and the recovered plan's qualified mark on the tested frontier.
+
+The ₹7,250 figure is the gap to the named plan's observed cost. The rescue search considers only a small set of single changes. It reprices the next one or two weeks using the existing catalogue and looks for recent queue clearance or a plan that needs more time to start. The target proposal uses scenario averages, which cannot establish that enough individual futures pass their checks. The wider search is subject to the existing run and candidate limits. Each proposal requires a completed job to establish qualification.
+
+The frontier minimizes modeled cost and the active goal metric among plotted interventions. Exact ties remain visible in the selection list. Excluded plans have only a recorded cost and exclusion reason in the active run. Earlier validated measures and evidence appear with their separate provenance. Other outcomes such as department access and long waits remain in the inspector alongside the qualification checks. Review captures are in `.afterif/decision-rescue/capture/`.
+
+The production build, all 26 Playwright tests on the Edge configuration, all 35 backend tests, Ruff and `git diff --check` passed. The competition walkthrough reached Decide 14.36 seconds after Assemble. The backend suite reported the existing Starlette TestClient deprecation warning.
+
+## Final visual refinement
+
+Captured the previous production build and the revised build in Edge. The revised campus camera moves in on the same wellbeing-centre location in every world during evolution and stress. Queue length interpolates the saved weekly counts on one scale across the featured futures. The queue guides mark their shared opening, and the booked and unused panels use a common scale for whole-horizon appointment capacity. The seeded opening was 516 pending referrals. At the end of Demand +20%, the modeled queues were 1,039.8 with no action, 432 with four temporary staff and slot recovery, and 464 with four temporary staff alone. The browser regression checks the proportional queue rail against those values.
+
+The 20-day, eight-week, ₹2,00,000 walkthrough screened 18 tested plans and carried one qualifying campus into Parallel Futures. The recorded playback registered the transitions into the shortlist, into the campus, and into the updated Decision Challenge result. The retest kept the original campus visible while the live job reported progress. The delivered progress still shows 18 of 142 planned runs completed. The original job completed 158 runs. Both jobs used the same opening queue and reproduced the pre-refinement input hashes.
+
+At ₹1,85,000 the ₹1,92,250 original plan was excluded. Four temporary staff alone cost a modeled ₹1,78,000. Its near-end median was 19.3 days versus 18.5 days for the original plan, and pending referrals averaged 406.8 versus 390.8. Approval was withheld because the closest tested plan reached the goal and service checks in 25% of the higher-demand samples. The comparison and brief identified it as **Closest tested plan — not recommended**. The recorded journey saved a review-only draft and confirmed that approval was disabled. A separate 40-day run confirmed that multiple qualifying plans still appear.
+
+Reviewed the 42.52-second, 1440 × 900 recording and the captured screens at 1920 × 1080, 1366 × 768 and 390 × 844. The MP4 decoded in full at 25 fps. The five browser walkthroughs each made two simulation job submissions with loopback-only requests and zero browser errors. The three additional viewport walkthroughs used reduced motion and passed horizontal overflow checks. The recording and 12 screenshots are in `AFTERIF-Final-Visual-Review`, alongside the clean `AFTERIF-Final-Visual-Source.zip`.
+
+The final production build, TypeScript, all 24 Edge tests, all 33 backend tests, Ruff and `git diff --check` passed. The backend suite emitted the existing Starlette TestClient deprecation warning.
+
+## Decision challenge and feature freeze
+
+Ran the production app in fresh Edge sessions with the seed-74 synthetic history. Started with the first-appointment investigation, set an eight-week goal, played the campus comparison and opened the longer-wait analysis and brief. **Challenge this decision** retained the original plan and ran the edited assumption through the existing simulation job endpoint. The browser recorded distinct job inputs and result IDs for each budget retest.
+
+| Challenge | Observed result |
+| --- | --- |
+| Reduce ₹2,00,000 to ₹1,85,000 with a 20-day goal | Four temporary staff plus slot recovery exceeded the revised cap. Zero plans qualified. The brief labeled four temporary staff alone as the closest tested plan, and the primary action returned to the retained setup. |
+| Reduce ₹2,00,000 to ₹1,85,000 with a 40-day goal | Four temporary staff alone became the top qualifying plan. Three temporary staff plus slot recovery also passed. The compared modeled wait moved from 18.5 to 19.3 days and pending referrals moved from 390.8 to 406.8. The browser drafted and approved the revised top plan locally. |
+| Prohibit additional staffing with the 20-day goal | The previous plan was excluded before testing. The new test returned zero qualifying plans. The browser verified that editing the setup already withheld the stale draft action. |
+| Tighten the 20-day goal to 10 days | The set of plans excluded before testing stayed the same. The new goal returned zero qualifying plans, and the old draft action was unavailable. |
+| Add 40% referral demand or two unavailable staff | Separate tests verified a custom condition with only the requested change. Each retained the original named conditions, seed, historic scope and planning limits, and produced a completed result with a distinct input hash. |
+
+The budget runs each started with 516 referrals. The first calculation completed 158 runs and each lower-cap calculation completed 142. The new cap ruled out two additional plans. Reloading the 40-day comparison restored both results and the revised budget. The browser also opened the combined evidence receipts and verified that changing the setup budget withheld the old draft action before a retest.
+
+Future Explorer keeps the count of distinct plans visible and leaves individual run counts in **Test details**. The campus readouts call out whether the queue grew or shrank from its shared starting point and retain the higher-demand completion rate. The default CrashTest reveal reproduced 21.4- and 21.1-day medians with 54.2% and 45.9% of completed waits over 21 days. The department callout uses completed visits from sufficiently sampled, matched conditions when a longer wait is observed.
+
+Reviewed the running experience at 1920 × 1080, 1440 × 900, 1366 × 768 and 390 × 844. The three still-only walkthroughs used reduced motion. All four passed the horizontal overflow check at each captured step and logged zero browser errors and zero external requests under loopback-only routing. The 42.64-second 1440 × 900 MP4 decoded in full at 25 fps. Its walkthrough used two simulation jobs and reached local approval. The delivered `AFTERIF-Visual-Review` folder holds the recording and 12 screenshots separately from `AFTERIF-Final-Source.zip`.
+
+The final production build and TypeScript check passed. All 23 Edge tests and all 33 backend tests passed. Ruff and `git diff --check` passed. The backend suite reported the existing Starlette TestClient deprecation warning.
+
+## First-time use audit
+
+Walked through the running demo in fresh Edge sessions from the perspective of a Head of Student Wellbeing. Used the same seed-74 synthetic university history for the before and after checks. The walkthrough started with **Why are first appointments taking so long?**, then covered the finding and its evidence, an editable service goal, plan testing, longer waits, and saving and approving a draft in the demo.
+
+| What the audit found | What changed |
+| --- | --- |
+| The welcome headline left the service and purpose implicit, and one supported question about missed appointment capacity was hidden. | The workspace explains that it helps investigate first-appointment waits and compare service changes. On a phone all four starter questions appear directly below the composer and before the competition recap. |
+| The investigation process took precedence over the finding, and the first-wait figure used P90 shorthand. | The finding and figures lead the answer. The figure explains the wait for 9 in 10 completed first visits, and the process sits under **How this answer was checked**. |
+| The goal, live test and saved playback relied on model terms. | The goal explains the selected measure, and **Test plans** identifies the next action. The lab states that all plans start from the same waiting list and labels testing separately from saved results. Exact test counts and assumptions remain available in disclosures. |
+| The shortlist advanced on a timer even with two qualifying plans, and the next step after a failed search was unclear. | Multiple qualifying plans stay available until the user chooses. A completed run with no qualifier explains the missed check, identifies the closest tested plan and links back to the existing goal and limits. |
+| The risk review had no direct route back to campus. Changing report tabs also reset its reference plan and wait breakdown. | **Back to campus** restores the current inspection. The longer-wait breakdown and chosen comparison stay in place when switching between it and the decision brief. The overall-comparison question in chat is labeled separately from plan-specific checks. |
+
+The qualification cases used an eight-week horizon, a ₹2,00,000 cap, no permanent hiring, four samples per scenario, Normal conditions and Demand +20%. Each case completed 158 runs from a shared opening queue of 516 referrals.
+
+| Goal for median first wait | Observed result |
+| --- | --- |
+| 10 days | Zero plans passed. The brief explained the closest plan's missed check and withheld action-plan approval. **Edit goal and limits** restored focus to the unchanged 10-day target. |
+| 20 days | Four temporary staff plus slot recovery passed. The browser opened the longer-wait comparison and decision brief, then saved and approved a draft in the demo. |
+| 40 days | Two plans passed. The shortlist waited for a keyboard selection. Four temporary staff alone carried into the brief and remained selected after returning to the investigation and back to planning. |
+
+The browser also inspected an alternative at week 1 under Demand +20%, opened its longer-wait comparison and returned to the same scenario, week and plan. The longer-wait panel retained its **No action** reference and expanded breakdown after switching to the decision brief and back. These actions reused the saved results. In the seeded default comparison, the plans had 21.4- and 21.1-day medians, with 54.2% and 45.9% of modeled completed waits over 21 days, respectively.
+
+Reviewed frames from the 39.28-second 1440 × 900 Edge walkthrough. The WebM decoded in full at 25 fps. The walkthrough reached local demo approval with one simulation job, zero external requests, and zero browser errors. A separate reduced-motion run at 390 × 844 checked the full route for horizontal overflow and confirmed all four starting questions fit below the composer. The browser regression checks that the competition recap is reachable by scrolling. The recording, stills and measured timings are in `.afterif/first-use/after/`.
+
+The final run passed all 18 Edge tests and all 33 backend tests. TypeScript, the production build, Ruff and `git diff --check` passed. The backend suite reported the existing Starlette TestClient deprecation warning.
+
+## Signature experience and art direction
+
+Captured the working Ink & Cobalt build with the completed decision flow before changing the frontend. Reviewed 39 views per desktop size at 1920 × 1080, 1440 × 900 and 1366 × 768, then captured the same views on the revised build. The review covered the workspace, planning and playback, CrashTest, the brief and approval, reports and print, history, methodology, evidence, and the demo, empty, loading and error states. The revised build also had 39 captures at 390 × 844.
+
+The decision and the live campus now share a desktop grid. On launch, the campus, AFTERIF mark and goal transfer into the lab. At the end of playback, the selected model transfers into the outcome comparison and brief. The comparison clips found and corrected the setup peeking above the launched model and the lab footer above CrashTest on the largest viewport. All eight lab stages fit the expanded desktop dialog. The campus had the same top position in all eight manual stages on the phone, where the longer readouts and inspection remain vertically scrollable.
+
+The observed demand chart highlights the largest weekly excess of referrals over first appointments. The browser test checked the annotation against the displayed source rows. The default modeled case reproduced 158 plan–future runs, a shared opening queue of 516, and final-period medians of 37.4 days with no action and 18.5 days with slot recovery. CrashTest reproduced 54.2% and 45.9% of completed waits over 21 days. Marks distinguish queue pressure, booked slots and unused slots. The legend specifies the slot horizon, and the playback credits identify the representative student agents.
+
+All 16 Edge tests, 33 backend tests, Ruff, TypeScript and the production build passed. Edge covered keyboard controls, reduced motion, Classic view, the saved scenarios, and local approval surviving reload. The backend suite emitted the existing Starlette TestClient deprecation warning.
+
+The full Edge walkthroughs ran for 44.20 seconds at 1920 × 1080, 40.52 seconds at 1440 × 900 and 44.40 seconds at 1366 × 768. All three decoded in full at 25 fps. The inline 1440-pixel run reached six ready shared-layout transitions, and each expanded run reached seven. Each used a single simulation job, zero external requests and zero browser errors, and finished with a synthetic local approval. In the 1440-pixel recording, 1,540 sampled frame intervals had a 7.0 ms median and 14.0 ms p95 during playback.
+
+Stills, the before-and-after comparison and full browser recordings are in `.afterif/signature/`.
+
+## Interaction and decision experience
+
+The guided investigation opens the editable decision statement in one step and keeps the source question and reporting scope. Quick preview is available from the statement. Future Explorer labels live computation separately from saved-result playback and uses the existing campus art to show evaluated plans, exclusions, returned runs and the shortlist.
+
+| Check | Result |
+| --- | --- |
+| Recorded walkthroughs | Reviewed Edge recordings at 1440 × 900 and 390 × 844. The excluded campus enters the first visible row on the phone, the shortlist hands off to the shared opening campus, and the population reveal settles before the brief. Four native view transitions reached `ready` in each recording. The 27.52-second desktop clip and 26.96-second phone clip decoded in full at 25 fps. |
+| Qualification cases | The seed-74 Standard run returned zero, one and two qualifiers with 10-, 20- and 40-day targets respectively. Each returned 158 plan–future runs. On the phone, the zero-qualifier case offered review without an action-plan approval path. The second qualifier in the 40-day case carried through the featured campus, CrashTest and the decision brief without another simulation job. |
+| Responsive and keyboard review | The 390-pixel decision setup, Explorer, campus, CrashTest and brief fit without horizontal page scrolling. Submitting with an invalid seed in a closed disclosure opened Advanced settings and focused the field. Edge also exercised the scenario controls, mobile camera and reduced-motion replay. |
+| Offline and regression | Both recordings and the 390- and 1440-pixel stills used one simulation job each, localhost-only traffic and zero browser errors. All 16 Edge tests, 33 backend tests, Ruff, TypeScript and the production build passed. The backend suite emitted the existing Starlette TestClient deprecation warning. |
+
+CrashTest compared four temporary staff plus expedited intake with four temporary staff plus slot recovery. Saved whole-horizon medians were 21.4 and 21.1 days. The shares of modeled completed waits over 21 days were 54.2% and 45.9%, a difference of 8.3 percentage points. The 100-dot grids showed 54 and 46 late dots, with eight gap dots after rounding. The decision brief used a shared 0–40 day scale for the 21-day synthetic historical median and modeled final-period medians of 37.4 days under no action and 18.5 days with slot recovery.
+
+The local recordings, stills and verification timings are in `.afterif/decision-flow/`.
+
 ## Ink & Cobalt visual identity
 
 Saved the cinematic v8 working tree as `checkpoint/v8` (`44fda86`). Captured the existing homepage, active investigation and campus comparison in Edge, then reviewed the Ink & Cobalt versions side by side before applying the theme to the rest of the app. The theme source in `frontend/src/theme.ts` provides the CSS variables, chart colours, typed canvas materials and shared branching mark for the wordmark and favicon.

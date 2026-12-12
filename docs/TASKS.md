@@ -1,17 +1,14 @@
 # Team 74 handoff
 
-The local branch is feat/foundation. The GitHub URL is configured as origin. Review the working tree and choose the foundation integration point when the team is ready.
+The feature set is frozen at the final visual handoff on `codex/visual-refinement`. Use `AFTERIF-Final-Visual-Source.zip` for a clean setup, `AFTERIF-Final-Visual-Review` for the recorded 20-day walkthrough and screenshots, and the validation log for the observed results.
 
-| Status | Suggested owner | Scope and acceptance evidence |
-| --- | --- | --- |
-| DONE | A · Foundation and analytics | Reproducible SQLite seed, 12 sources, health, reporting, chart/evidence agreement, missingness coverage and typed follow-ups. See backend foundation and API tests. |
-| DONE | B · Simulation | Paired baseline and interventions, catalogue constraints, reverse backlog arithmetic, wait tails, equity, seeded stress runs, cancellation and a local job cache. See simulator tests and actual run counts in validation. |
-| DONE | C · Workspace | Offline dashboard and analyst, responsive charts and tables, local proof and planning controls. See the Playwright workspace suite. |
-| DONE | D · Decision flow | CrashTest, local draft and idempotent approval, review and contingency fields, persistent audit after reload. See API and browser flows. |
-| NOT_STARTED | A | Verify the optional provider with an authorized model and key. Native function transport, adaptive selection, invalid arguments, forged claim rejection and fallback have local contract tests. |
-| NOT_STARTED | D | Run CI on GitHub after the initial source is published and rehearse the ten-minute pitch with teammates. |
-| NOT_STARTED | B | Extend the shared-pool model if needed. Candidate areas include detailed booking schedules, approved staffing options and more validation seeds. |
+The Decision Rescue extension is on `codex/decision-rescue`, with the 94-file visual source snapshot verified before changes. Recoveries and the intervention frontier live in the existing result view. Follow the [current walkthrough](DEMO_SCRIPT.md) and [validation log](VALIDATION.md) for the added flow.
 
-Use [the API contract](API_CONTRACT.md) before parallel work. A owns the schema and frontend/src/types.ts contract coordination. B owns pure simulation and its tests. C owns the analyst and analytics UI. D owns planning and decision UX plus browser tests and the pitch. Integrate contract changes first, feature branches next, and run the full journey before the demo freeze.
+| Area | Team review |
+| --- | --- |
+| Foundation and analysis | Run the workspace with the seed-74 synthetic history. Verify findings against their evidence receipts and keep the competition scenario labeled separately. |
+| Simulation | The challenge submits a new request to the existing job endpoint. Check the changed input hash, shared opening queue, exclusions, qualifying plan and evidence. |
+| Workspace and decision flow | Use the investigation, editable goal, Future Explorer, campus playback, longer-wait comparison and brief. Verify that draft actions disappear for earlier settings and return for a newly qualifying result. |
+| Local operations | Install from the source archive and reproduce the offline path. Approval in the demo writes a local SQLite audit record tied to the specific result and plan. |
 
-The next team can reproduce the prototype with [the startup instructions](../README.md), [the benchmark and checks](VALIDATION.md), and [the pitch path](DEMO_SCRIPT.md).
+Start with the [setup instructions](../README.md) and use the [browser walkthrough](DEMO_SCRIPT.md) to reproduce the cases. The [validation log](VALIDATION.md) records the test commands and observed outcomes. Use the [API contract](API_CONTRACT.md) and TypeScript definitions together for any regression fix.

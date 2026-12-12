@@ -1,21 +1,27 @@
-import { useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, Clock3, ReceiptText } from 'lucide-react'
 import { number } from '../api'
-import type { PlanResult } from '../types'
+import type { Outcome, PlanResult } from '../types'
 
 const POPULATION_SIZE = 100
 const share = (long: number, total: number) => total > 0 ? Math.min(100, long / total * 100) : 0
 const counts = (long: number, total: number) => number.format(long) + ' / ' + number.format(total)
 
-function CompletedPopulation({ result, selected, revealed }: { result: PlanResult; selected?: boolean; revealed: boolean }) {
+export function completedLateShare(outcome: Pick<Outcome, 'completed_over_21' | 'served'>) {
+  return share(outcome.completed_over_21, outcome.served)
+}
+
+function CompletedPopulation({ result, selected, revealed, otherDots }: {
+  result: PlanResult; selected?: boolean; revealed: boolean; otherDots: number | null
+}) {
   const { median_wait_days: median, served, completed_over_21: over } = result.outcome
-  const latePercent = share(over, served)
+  const latePercent = completedLateShare(result.outcome)
   const lateDots = Math.round(latePercent)
   return <article className={'wait-population-card' + (selected ? ' is-selected' : '')} aria-label={result.plan.label}>
     <div className="wait-population-median">
       <span className="wait-plan-role">{selected ? 'Selected plan' : 'Comparison'}</span>
-      <h3>{result.plan.label}</h3>
-      <p><strong>{median === null ? 'Unavailable' : number.format(median) + ' days'}</strong> Median completed wait</p>
+      <h3 data-crash-title={selected || undefined}>{result.plan.label}</h3>
+      <p><strong>{median === null ? 'Unavailable' : number.format(median) + ' days'}</strong> Median wait for a completed visit</p>
     </div>
     {revealed && <div className="wait-population-reveal">
       {served > 0 ? <>
@@ -23,9 +29,11 @@ function CompletedPopulation({ result, selected, revealed }: { result: PlanResul
           {Array.from({ length: POPULATION_SIZE }, (_, index) => {
             const x = 11 + Math.floor(index / 5) * 14
             const y = 11 + (index % 5) * 15
-            return <circle key={index} className={index >= POPULATION_SIZE - lateDots ? 'late' : 'within'}
+            const late = index >= POPULATION_SIZE - lateDots
+            const difference = late && otherDots !== null && index < POPULATION_SIZE - otherDots
+            return <circle key={index} className={late ? 'late' : 'within'} data-difference={difference || undefined}
               cx={x} cy={y} r="4.9" style={{
-                '--dot-x': (144 - x) * .52 + 'px', '--dot-y': (41 - y) * .67 + 'px', '--dot-delay': index % 10 * 16 + 'ms',
+                '--dot-x': (144 - x) * .38 + 'px', '--dot-y': (41 - y) * .55 + 'px', '--dot-delay': Math.floor(index / 5) * 14 + 'ms',
               } as CSSProperties} />
           })}
         </svg>
@@ -47,35 +55,45 @@ function PendingLane({ label, long, total }: { label: string; long: number; tota
   </div>
 }
 
-export function LongWaitTails({ reference, plan, onEvidence }: {
-  reference: PlanResult; plan: PlanResult; onEvidence: () => void
+export function LongWaitTails({ reference, plan, medianGap, compareControl, accessNote, onEvidence }: {
+  reference: PlanResult; plan: PlanResult; medianGap: number | null; compareControl: ReactNode; accessNote?: ReactNode; onEvidence: () => void
 }) {
   const [revealed, setRevealed] = useState(false)
-  const difference = share(plan.outcome.completed_over_21, plan.outcome.served) -
-    share(reference.outcome.completed_over_21, reference.outcome.served)
-  const measured = plan.outcome.served > 0 && reference.outcome.served > 0 && Math.abs(difference) >= .05
-  return <section className="card wait-tail outcome-story" aria-label="Long-wait distribution">
+  const referenceShare = completedLateShare(reference.outcome)
+  const selectedShare = completedLateShare(plan.outcome)
+  const difference = selectedShare - referenceShare
+  const comparable = plan.outcome.served > 0 && reference.outcome.served > 0
+  const differenceDots = Math.abs(Math.round(selectedShare) - Math.round(referenceShare))
+  return <section className="wait-tail outcome-story" aria-label="Long-wait distribution" data-revealed={revealed || undefined}>
     <div className="card-top">
-      <div><div className="section-marker"><Clock3 size={20} /><h2>{revealed ? 'Who waits past three weeks?' : 'Compare the median waits'}</h2></div>
-        <p className="subtle">{revealed ? 'Modeled completed visits across the full horizon, normalized to 100 dots per plan.' :
-          'Modeled completed visits across the full horizon.'}</p></div>
-      <button className="text-button chart-proof" onClick={onEvidence}><ReceiptText size={16} /> Proof</button>
-    </div>
-    <div className="wait-population-pair">
-      <CompletedPopulation result={reference} revealed={revealed} />
-      <CompletedPopulation result={plan} selected revealed={revealed} />
+      <div><div className="section-marker"><Clock3 size={20} /><h2>Who waits past three weeks?</h2></div>
+        <p className="subtle">{medianGap !== null && medianGap <= 2 ?
+          'The median waits are ' + number.format(medianGap) + ' days apart. See how often students waited longer than three weeks.' :
+          'Compare how often students waited more than three weeks before a completed first visit.'}</p></div>
+      <div className="outcome-tools">{compareControl}
+        <button className="text-button chart-proof" onClick={onEvidence}><ReceiptText size={16} /> Proof</button>
+      </div>
     </div>
     <div className="outcome-choice">
       <button className={'button ' + (revealed ? 'secondary' : 'primary')} type="button" aria-expanded={revealed}
         onClick={() => setRevealed(!revealed)}>
-        {revealed ? 'Show medians only' : 'Reveal student outcomes'} {!revealed && <ArrowDown size={16} />}
+        {revealed ? 'Show median waits only' : 'Compare waits over 21 days'} {!revealed && <ArrowDown size={16} />}
       </button>
-      {!revealed && <span>Compare the share of completed visits that took over 21 days.</span>}
+    </div>
+    <div className="wait-population-pair">
+      <CompletedPopulation key={reference.plan.id} result={reference} revealed={revealed} otherDots={comparable ? Math.round(selectedShare) : null} />
+      <CompletedPopulation key={plan.plan.id} result={plan} selected revealed={revealed} otherDots={comparable ? Math.round(referenceShare) : null} />
     </div>
     {revealed && <>
-    <div className="wait-legend"><span><i /> Within 21 days</span><span><i /> Over 21 days</span></div>
-    {measured && <p className="wait-gap">The selected plan had a <strong>{number.format(Math.abs(difference))} percentage-point
-      {difference < 0 ? ' lower' : ' higher'}</strong> share of completed visits over 21 days.</p>}
+    <div className="wait-impact">
+      {comparable && Math.abs(difference) >= .05 && <p className="wait-gap" role="status"><strong>{number.format(Math.abs(difference))} percentage points
+        {difference < 0 ? ' lower' : ' higher'}</strong><span>Share waiting over 21 days with the selected plan.</span></p>}
+      <div><div className="wait-legend"><span><i /> Within 21 days</span><span><i /> Over 21 days</span>
+        {comparable && differenceDots > 0 && <span data-difference><i /> Rounded gap between plans</span>}
+      </div>
+      <p className="wait-population-note">100 dots per modeled population, rounded to whole percentages.</p></div>
+    </div>
+    {accessNote}
     <section className="wait-pending" aria-label="Pending referrals at horizon end">
       <h3>Still pending at the end</h3>
       <p className="subtle">Pending more than 21 days / all pending referrals, averaged across matched futures.</p>

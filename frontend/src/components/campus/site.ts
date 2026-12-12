@@ -1,5 +1,5 @@
 import { alpha, campusPaint as paint } from '../../theme'
-import type { Department, Plan } from '../../types'
+import type { Department, Outcome, Plan } from '../../types'
 import { ACT_STARTS, STRESS_REOPEN, compactChoice, displayedQueue, playbackSample, simulatedWeek,
   type CampusRun, type Cursor, type InspectionFrame } from './model'
 
@@ -43,15 +43,15 @@ const finishLight = alpha(paint.highlights, .36)
 const finishDark = alpha(paint.shadow, .36)
 const castShadow = alpha(paint.shadow, .58)
 const platformShadow = alpha(paint.shadow, .29)
-const planGrid = alpha(paint.geometry, .20)
+const planGrid = alpha(paint.geometry, .13)
 const planStroke = alpha(paint.geometry, .58)
 const windowShade = alpha(paint.shadow, .68)
 const windowLight = alpha(paint.highlights, .57)
 const waitingWash = alpha(paint.waiting, .15)
-const pressureWash = alpha(paint.overflow, .39)
-const pressureEdge = alpha(paint.overflow, .72)
+const pressureWash = alpha(paint.overflow, .49)
+const pressureEdge = alpha(paint.overflow, .86)
 const entryWash = alpha(paint.referral, .58)
-const labelSurface = alpha(paint.shadow, .95)
+const labelSurface = paint.shadow
 const guideAccent = alpha(paint.waiting, .78)
 const clinicWash = alpha(paint.waiting, .24)
 const clinicEdge = alpha(paint.waiting, .68)
@@ -63,6 +63,7 @@ const clamp = (x: number) => Math.min(1, Math.max(0, x))
 const ease = (x: number) => { const t = clamp(x); return t * t * (3 - 2 * t) }
 const project = (x: number, y: number, z = 0): Point => [(x - y - 50) * .866, (x + y - 520) * .463 - z]
 const depth = (point: Point) => point[0] + point[1]
+const operationsCentre = project(282, 321)
 
 function shape(ctx: CanvasRenderingContext2D, points: readonly Point[], fill: string, edge?: string) {
   ctx.beginPath()
@@ -107,7 +108,7 @@ function building(ctx: CanvasRenderingContext2D, b: Building, amount: number) {
   if (amount < .014) return
   const { x, y, w, d, finish } = b
   const h = b.h * amount
-  groundRect(ctx, x + 9, y + 10, w + 5, d + 5, castShadow)
+  groundRect(ctx, x + 10, y + 12, w + 6, d + 7, castShadow)
   block(ctx, x - 4, y - 4, w + 8, d + 8, 4, FINISH.dark)
   block(ctx, x, y, w, d, h, FINISH[finish], 4)
   if (h < 14) return
@@ -136,8 +137,14 @@ function building(ctx: CanvasRenderingContext2D, b: Building, amount: number) {
     }
   }
   if (finish === 'clinic') {
-    block(ctx, x + 31, y + d - 1, 36, 9, 6, FINISH.clinic)
-    const middle = project(x + w / 2, y + d, h * .74)
+    const skylight = h + 8
+    block(ctx, x + 42, y + 39, w - 52, 19, 4, FINISH.clinic, skylight)
+    for (let tile = 49; tile < w - 10; tile += 12) {
+      line(ctx, [project(x + tile, y + 41, skylight + 4), project(x + tile, y + 56, skylight + 4)], paint.label, 1.4)
+    }
+    block(ctx, x + 33, y + d, 36, 13, 7, FINISH.clinic)
+    line(ctx, [project(x + 35, y + d + 13, 7), project(x + 67, y + d + 13, 7)], paint.highlights, 2.1)
+    const middle = project(x + w / 2, y + d, h * .73)
     line(ctx, [[middle[0] - 9, middle[1]], [middle[0] + 9, middle[1]]], paint.highlights, 3.5)
     line(ctx, [[middle[0], middle[1] - 9], [middle[0], middle[1] + 9]], paint.highlights, 3.5)
   }
@@ -146,11 +153,12 @@ function building(ctx: CanvasRenderingContext2D, b: Building, amount: number) {
 function base(ctx: CanvasRenderingContext2D) {
   const surface = SITE.map(([x, y]) => project(x, y))
   const ledge = SITE.map(([x, y]) => project(x, y, -13))
-  shape(ctx, surface.map(([x, y]) => [x + 13, y + 23]), platformShadow)
+  shape(ctx, surface.map(([x, y]) => [x + 12, y + 24]), platformShadow)
   for (let i = 2; i < SITE.length - 1; i++) {
     shape(ctx, [surface[i], surface[i + 1], ledge[i + 1], ledge[i]], i < 5 ? FINISH.deck[1] : FINISH.deck[2])
   }
   shape(ctx, surface, paint.terrain, paint.geometry)
+  line(ctx, surface.slice(2, -1).map(([x, y]) => [x, y + 5]), finishLight, 1.05)
   groundRect(ctx, 28, 24, 502, 406, paint.paved, planStroke)
   for (let x = 54; x < 533; x += 30) line(ctx, [project(x, 25), project(x, 428)], planGrid, .85)
   for (let y = 48; y < 430; y += 30) line(ctx, [project(28, y), project(529, y)], planGrid, .85)
@@ -277,14 +285,14 @@ function referralFlow(ctx: CanvasRenderingContext2D, cursor: Cursor, amount: num
   ctx.globalAlpha = opacity
 }
 
-function queueFloor(ctx: CanvasRenderingContext2D, opening: number) {
+function queueFloor(ctx: CanvasRenderingContext2D, opening: number, emphasis = 0) {
   groundRect(ctx, 188, 290, 154, 63, waitingWash, planStroke)
-  ribbon(ctx, queueTrack, 0, opening, paint.shadow, 26)
-  ribbon(ctx, queueTrack, 0, opening, planStroke, 19)
-  ribbon(ctx, queueTrack, 0, opening, paint.queueFloor, 15)
+  ribbon(ctx, queueTrack, 0, opening, paint.shadow, 26 + 12 * emphasis)
+  ribbon(ctx, queueTrack, 0, opening, planStroke, 21 + 12 * emphasis)
+  ribbon(ctx, queueTrack, 0, opening, paint.queueFloor, 16 + 12 * emphasis)
 }
 
-function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: number, elapsedWeeks: number, throughput: number) {
+function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: number, elapsedWeeks: number, throughput: number, emphasis = 0) {
   const opacity = ctx.globalAlpha
   const fill = clamp(density)
   const pressure = ease((fill - opening) * 3)
@@ -293,10 +301,11 @@ function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: n
     groundRect(ctx, 189, 293, 152, 60, pressureWash, pressureEdge)
     ctx.globalAlpha = opacity
   }
-  ribbon(ctx, queueTrack, 0, fill, paint.shadow, 25)
-  ribbon(ctx, queueTrack, 0, fill, paint.waiting, 18)
-  ribbon(ctx, queueTrack, opening, fill, paint.overflowEdge, 27)
-  ribbon(ctx, queueTrack, opening, fill, paint.overflow, 20)
+  const width = 12 * emphasis
+  ribbon(ctx, queueTrack, 0, fill, paint.shadow, 28 + width)
+  ribbon(ctx, queueTrack, 0, fill, paint.waiting, 20 + width)
+  ribbon(ctx, queueTrack, opening, fill, paint.overflowEdge, 29 + width)
+  ribbon(ctx, queueTrack, opening, fill, paint.overflow, 22 + width)
 
   const crowd = 39
   const visible = fill * crowd
@@ -306,14 +315,14 @@ function waitingQueue(ctx: CanvasRenderingContext2D, density: number, opening: n
     if (offset <= 0 || offset >= visible) continue
     const position = offset / crowd
     ctx.globalAlpha = opacity * Math.min(clamp(offset * 2), clamp((visible - offset) * 1.8))
-    student(ctx, along(queueTrack, position), position > opening ? paint.overflowPerson : paint.queuePerson, .86)
+    student(ctx, along(queueTrack, position), position > opening ? paint.overflowPerson : paint.queuePerson, .86 + .49 * emphasis)
   }
   ctx.globalAlpha = opacity
 }
 
 function appointmentWalk(ctx: CanvasRenderingContext2D, served: number, time: number) {
   ribbon(ctx, appointmentTrack, 0, 1, paint.walkEdge, 16)
-  ribbon(ctx, appointmentTrack, 0, 1, appointmentGuide, 3)
+  ribbon(ctx, appointmentTrack, 0, 1, appointmentGuide, 4)
   const opacity = ctx.globalAlpha
   const traffic = clamp(served) * 11
   for (let i = 0; i < traffic; i++) {
@@ -324,20 +333,22 @@ function appointmentWalk(ctx: CanvasRenderingContext2D, served: number, time: nu
   ctx.globalAlpha = opacity
 }
 
-function appointmentBays(ctx: CanvasRenderingContext2D, slots: number, unused: number) {
+function appointmentBays(ctx: CanvasRenderingContext2D, slots: number, unused: number, emphasis = 0) {
   const opacity = ctx.globalAlpha
   const count = 12
   const staffed = clamp(slots) * count
   const booked = Math.max(0, staffed - clamp(unused) * count)
-  block(ctx, 423, 366, 102, 43, 3, FINISH.deck)
+  block(ctx, 423 - 9 * emphasis, 366, 102 + 24 * emphasis, 43 + 4 * emphasis, 3, FINISH.deck)
   for (let i = 0; i < count; i++) {
-    const x = 429 + (i % 6) * 15
-    const y = 372 + Math.floor(i / 6) * 17
-    groundRect(ctx, x, y, 12, 13, paint.slotDark)
+    const x = 429 - 9 * emphasis + (i % 6) * (15 + 4 * emphasis)
+    const y = 372 + Math.floor(i / 6) * (17 + 2 * emphasis)
+    const w = 12 + 4 * emphasis
+    const d = 13 + 2 * emphasis
+    groundRect(ctx, x, y, w, d, paint.slotDark)
     ctx.globalAlpha = opacity * clamp(staffed - i)
-    groundRect(ctx, x, y, 12, 13, paint.slotOpen, paint.slotBooked)
+    groundRect(ctx, x, y, w, d, paint.slotOpen, paint.slotOutline)
     ctx.globalAlpha = opacity * clamp(booked - i)
-    if (booked > i) block(ctx, x, y, 12, 13, 4, FINISH.booked)
+    if (booked > i) block(ctx, x, y, w, d, 4 + 2 * emphasis, FINISH.booked)
     ctx.globalAlpha = opacity
   }
 }
@@ -402,13 +413,14 @@ function siteLighting(ctx: CanvasRenderingContext2D, amount: number, status: Scr
 function wellbeingLabel(ctx: CanvasRenderingContext2D, scale: number, status?: ScreeningStatus, failedCheck?: string) {
   const [x, roof] = project(286, 248, 74)
   const y = roof - 27
-  const fontSize = Math.max(14, 11 / scale)
+  const fontSize = Math.max(15, 12.4 / scale)
   ctx.textAlign = 'center'
   ctx.font = '650 ' + fontSize + 'px Inter Variable, sans-serif'
   const label = status === 'qualified' ? 'Qualified plan' : failedCheck && status === 'failed' ? failedCheck + ' check failed' : 'Wellbeing centre'
   const width = ctx.measureText(label).width + (status ? fontSize * 1.3 : 0) + 20
-  line(ctx, [[x, roof + 8], [x, y + 3]], guideAccent, 2)
-  dot(ctx, [x, roof + 8], 4, paint.waiting)
+  line(ctx, [[x, roof + 8], [x, y + 3]], guideAccent, 2.8)
+  dot(ctx, [x, roof + 8], 6, paint.waiting)
+  dot(ctx, [x, roof + 8], 2.4, paint.shadow)
   ctx.fillStyle = labelSurface
   ctx.fillRect(x - width / 2, y - fontSize - 2, width, fontSize + 9)
   ctx.fillStyle = paint.label
@@ -481,18 +493,81 @@ type PaintOptions = {
 
 let terrainTile: HTMLCanvasElement | undefined
 let structureTile: HTMLCanvasElement | undefined
-let courtyardTiles: { back: HTMLCanvasElement; front: HTMLCanvasElement } | undefined
+let courtyardTiles: { back: HTMLCanvasElement; front: HTMLCanvasElement; centre: HTMLCanvasElement } | undefined
+
+function buildingTile() {
+  return structureTile ??= makeTile((target) => {
+    for (const b of facilities) building(target, b, 1)
+  })
+}
+
+function courtyardLayers() {
+  return courtyardTiles ??= {
+    back: makeTile((target) => courtyardBack.forEach((b) => building(target, b, 1))),
+    front: makeTile((target) => courtyardFront.forEach((b) => building(target, b, 1))),
+    centre: makeTile((target) => facilities.filter(({ id }) => id === 'wellbeing').forEach((b) => building(target, b, 1))),
+  }
+}
+
+export type CampusSnapshot = {
+  outcome: Pick<Outcome, 'pending' | 'available_slots' | 'unused_slots'>
+  opening: number | null
+  horizon: number
+  maximumPending: number
+  maximumSlots: number
+}
+
+const thumbnails = new Map<string, string>()
+
+export function campusThumbnail(plan?: Plan, snapshot?: CampusSnapshot, framing?: 'wellbeing') {
+  const closeUp = !!snapshot || framing === 'wellbeing'
+  const key = [closeUp, plan && Math.min(plan.temporary_staff, 12), plan?.expedite_intake, plan?.recover_slots].join(':')
+  const cached = !snapshot && thumbnails.get(key)
+  if (cached) return cached
+  const canvas = document.createElement('canvas')
+  canvas.width = closeUp ? 560 : 280
+  canvas.height = closeUp ? 336 : 168
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return undefined
+  const scale = closeUp ? .67 : .275
+  ctx.setTransform(scale, 0, 0, scale, canvas.width / 2, canvas.height / 2 - 2)
+  if (closeUp) ctx.translate(-operationsCentre[0] * .52, -operationsCentre[1] * .62)
+  ctx.globalAlpha = closeUp ? .62 : 1
+  image(ctx, terrainTile ??= makeTile(base))
+  const layers = closeUp ? courtyardLayers() : undefined
+  image(ctx, layers?.back ?? buildingTile())
+  ctx.globalAlpha = 1
+  if (layers) image(ctx, layers.centre)
+  if (snapshot) {
+    const opening = (snapshot.opening ?? snapshot.maximumPending) / snapshot.maximumPending
+    queueFloor(ctx, opening, 1)
+    waitingQueue(ctx, snapshot.outcome.pending / snapshot.maximumPending, opening, 0, 0, 1)
+    appointmentWalk(ctx, 0, 0)
+  }
+  if (plan) {
+    activate(ctx, plan, 1, snapshot?.horizon ?? 0)
+    if (plan.recover_slots) slotRecovery(ctx, 1, snapshot?.horizon ?? 0, 0)
+  }
+  if (layers) {
+    ctx.globalAlpha = .54
+    image(ctx, layers.front)
+    ctx.globalAlpha = 1
+  }
+  if (snapshot) appointmentBays(ctx, snapshot.outcome.available_slots / snapshot.maximumSlots, snapshot.outcome.unused_slots / snapshot.maximumSlots, 1)
+  const url = canvas.toDataURL()
+  if (!snapshot) thumbnails.set(key, url)
+  return url
+}
 
 export function campusPainter(ctx: CanvasRenderingContext2D, departments: Department[]) {
   const terrain = terrainTile ??= makeTile(base)
-  const structures = structureTile ??= makeTile((target) => {
-    for (const b of facilities) building(target, b, 1)
-  })
+  const structures = buildingTile()
   return ({ width, height, cursor, run, mobileWorld, inspection, previewPair, previewProgress, exploring }: PaintOptions) => {
     ctx.clearRect(0, 0, width, height)
     const { act, fraction } = cursor
     if (exploring) return
     const film = !!run && !inspection
+    const operations = film ? act === 4 ? ease(fraction / .24) : act === 5 ? 1 : act === 6 ? 1 - ease(fraction / .65) : 0 : 0
     const mobile = width < 660
     const worlds = inspection?.worlds.length ?? run?.worlds.length ?? (previewPair ? 2 : 1)
     const branching = !!previewPair || !!inspection || film && act >= 2
@@ -515,20 +590,22 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
     const mobileFocus = film && mobile && branching ? compactZoom : 0
     const compactPan = mobileWorld === null ? ease(compactChoice(cursor)) : 1
     const detailed = Math.min(large * 1.22, (width - 27) / 880, height * .98 / 495)
-    const scale = lerp(lerp(sceneScale, large, mobileFocus), detailed, focus)
-    const zoom = scale / sceneScale
+    const cameraScale = lerp(lerp(sceneScale, large, mobileFocus), detailed, focus)
+    const scale = cameraScale * (1 + (mobile ? .19 : .43) * operations)
+    const zoom = cameraScale / sceneScale
     const cameraX = lerp(lerp(centerX, lerp(mapX(0), mapX(compactIndex), compactPan), mobileFocus), mapX(choiceIndex), focus)
     const cameraY = lerp(lerp(centerY, lerp(mapY(0), mapY(compactIndex), compactPan), mobileFocus), mapY(choiceIndex), focus)
     const screen = film ? act === 6 ? ease(fraction / .59) : act > 6 ? 1 : 0 : 0
     const seconds = cursor.time / 1000
     if (branching && !solo && worlds > 1 && mobileFocus < .96) {
       ctx.save()
-      ctx.globalAlpha = fork * (1 - focus) * (1 - mobileFocus)
-      ctx.setLineDash([3, 6])
+      ctx.globalAlpha = fork * (1 - focus) * (1 - mobileFocus) * (1 - operations * .88)
+      line(ctx, [[centerX, height * .11], [centerX, height * .18]], paint.waiting, 1.7)
       for (let i = 0; i < worlds; i++) {
         const end = centerX + (mapX(i) - cameraX) * zoom
-        line(ctx, [[centerX, height * .12], [centerX, height * .17], [end, height * .24], [end, height * .41]], planStroke, 1.35)
-        dot(ctx, [end, height * .24], 2.5, paint.waiting)
+        const junction = centerX + (end - centerX) * .34
+        line(ctx, [[centerX, height * .18], [junction, height * .27], [end, height * .27], [end, height * .40]], guideAccent, 1.4)
+        dot(ctx, [end, height * .27], 3, paint.waiting)
       }
       ctx.restore()
     }
@@ -546,11 +623,18 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       const y = solo ? centerY : centerY + (mapY(index) - cameraY) * zoom
       if (scale <= 0 || opacity < .02 || x + scale * 460 < 0 || x - scale * 460 > width) return
       ctx.save()
+      if (operations > 0 && !mobile && branching && worlds > 1) {
+        const cell = spacing * zoom
+        ctx.beginPath()
+        ctx.rect(x - cell / 2 + 3, 0, cell - 6, height)
+        ctx.clip()
+      }
       ctx.globalAlpha = opacity
       ctx.translate(x, y)
       ctx.scale(scale, scale)
+      ctx.translate(-operationsCentre[0] * operations, -operationsCentre[1] * operations)
       const build = previewProgress === undefined ? 1 : ease((previewProgress - .13) / .65)
-      ctx.globalAlpha = opacity * ease(.16 + build * 2)
+      ctx.globalAlpha = opacity * ease(.16 + build * 2) * (1 - operations * .48)
       image(ctx, terrain)
       if (build < .985) {
         ctx.globalAlpha = opacity * (1 - build)
@@ -563,27 +647,36 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
       const failedCheck = index > 0 ? world?.failed[0]?.name : undefined
       const qualified = index > 0 && world?.plan.eligible && run?.result.run_meta.status === 'complete'
       const status: ScreeningStatus | undefined = screen > .02 ? qualified ? 'qualified' : failedCheck ? 'failed' : undefined : undefined
-      if (run) siteLighting(ctx, film ? .66 + .34 * focus : .72, status, screen)
+      if (run) siteLighting(ctx, film ? .66 + .34 * Math.max(focus, operations) : .72, status, screen)
 
       if (previewProgress !== undefined && previewProgress < .86) {
         ctx.globalAlpha = opacity * ease(previewProgress * 6) * (1 - ease((previewProgress - .4) / .46))
         overlayRoutes(ctx, ease(previewProgress * 2.7))
         ctx.globalAlpha = opacity
-      } else if (run && act >= 1) overlayRoutes(ctx, act === 1 ? fraction * 1.9 : 1)
+      } else if (run && act >= 1) {
+        ctx.globalAlpha = opacity * (1 - .75 * operations)
+        overlayRoutes(ctx, act === 1 ? fraction * 1.9 : 1)
+        ctx.globalAlpha = opacity
+      }
       const sample = inspection ? examined?.sample : run && world ? playbackSample(run, world, act) : undefined
       const attendance = film && act < 3 ? run?.reference?.outcome : sample?.outcome
       const arrival = inspection || act > 1 ? 1 : act === 1 ? ease(fraction * 1.45) : 0
       if (run && arrival > 0 && attendance) {
         const arrivals = lerp(attendance.arrivals, world?.reference?.outcome.arrivals ?? attendance.arrivals, reopen)
-        referralFlow(ctx, cursor, arrival * arrivals / run.maximumArrivals * lerp(1, .78, fork))
+        referralFlow(ctx, cursor, arrival * arrivals / run.maximumArrivals * lerp(1, .78, fork) * (1 - .72 * operations))
       }
-      const courtyard = run && world && arrival > 0 ? courtyardTiles ??= {
-        back: makeTile((target) => courtyardBack.forEach((b) => building(target, b, 1))),
-        front: makeTile((target) => courtyardFront.forEach((b) => building(target, b, 1))),
-      } : undefined
+      const courtyard = run && world && arrival > 0 ? courtyardLayers() : undefined
       if (build < .985) {
         for (const [i, b] of facilities.entries()) building(ctx, b, ease((build - i * .038) / .44))
-      } else image(ctx, courtyard?.back ?? structures)
+      } else {
+        ctx.globalAlpha = opacity * (1 - operations * .67)
+        image(ctx, courtyard?.back ?? structures)
+        if (courtyard && operations > 0) {
+          ctx.globalAlpha = opacity * operations
+          image(ctx, courtyard.centre)
+        }
+        ctx.globalAlpha = opacity
+      }
       if (run && world && courtyard) {
         const cap = inspection?.maximum ?? run.maximum
         const opening = (run.opening ?? cap) / cap
@@ -591,12 +684,12 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
         const referenceEnd = reopen > 0 ? displayedQueue(run, world, 4, run.horizon) : null
         const visualPending = referenceEnd === null || pending === null ? pending : lerp(pending, referenceEnd, reopen)
         ctx.globalAlpha = opacity * arrival
-        queueFloor(ctx, opening)
+        queueFloor(ctx, opening, operations)
         const activation = inspection || act > 3 ? 1 : act === 3 ? ease(fraction / .88) : 0
         const referenceOutcome = film && act <= 3 ? run.reference?.outcome : world.reference?.outcome
         const referenceMix = film && act <= 3 ? 1 - activation : reopen
         const throughput = attendance ? lerp(attendance.served, referenceOutcome?.served ?? attendance.served, referenceMix) / run.maximumSlots : 0
-        if (visualPending !== null) waitingQueue(ctx, visualPending / cap * arrival, opening, inspection ? 0 : operationsWeek, throughput)
+        if (visualPending !== null) waitingQueue(ctx, visualPending / cap * arrival, opening, inspection ? 0 : operationsWeek, throughput, operations)
         if (attendance) {
           const traffic = inspection ? throughput : throughput * ease(operationsWeek * 2)
           appointmentWalk(ctx, traffic, inspection ? 0 : seconds)
@@ -607,13 +700,14 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
           activate(ctx, plan, activation, operationsWeek)
           if (plan.recover_slots) slotRecovery(ctx, activation, operationsWeek, inspection ? .83 : seconds)
         }
-        ctx.globalAlpha = opacity
+        ctx.globalAlpha = opacity * (1 - operations * .68)
         image(ctx, courtyard.front)
+        ctx.globalAlpha = opacity
         if (attendance) {
           const slots = lerp(attendance.available_slots, referenceOutcome?.available_slots ?? attendance.available_slots, referenceMix)
           const unused = lerp(attendance.unused_slots, referenceOutcome?.unused_slots ?? attendance.unused_slots, referenceMix)
           ctx.globalAlpha = opacity * arrival
-          appointmentBays(ctx, slots / run.maximumSlots, unused / run.maximumSlots)
+          appointmentBays(ctx, slots / run.maximumSlots, unused / run.maximumSlots, operations)
           ctx.globalAlpha = opacity
         }
       }

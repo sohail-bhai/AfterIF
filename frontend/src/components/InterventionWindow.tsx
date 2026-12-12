@@ -65,8 +65,8 @@ export function InterventionWindow({ result, choice, autoCompare, onEvidence }: 
   const delay = data?.timing[1]
   const difference = delay && data ? delay.outcome.pending - data.timing[0].outcome.pending : 0
   return <section ref={section} className="timing" aria-label="What happens if we delay?">
-    <header className="sig-line"><div><h2>{demand ? 'What if more students need help?' : 'What happens if we delay?'}</h2>
-      <p>{demand ? 'Modeled at five referral levels' : 'Modeled with 20% more referrals'} · {choice.plan.label} · {printDate(result.projected_start)}–{printDate(result.projected_end, true)}</p></div>
+    <header className="sig-line"><div><h2>What happens if we delay?</h2>
+      <p>Simulation · {choice.plan.label} · {printDate(result.projected_start)}–{printDate(result.projected_end, true)}</p></div>
       {!data && autoCompare && !error ? <span role="status">Comparing start dates…</span> :
         !data ? <button className="button secondary" disabled={loading} onClick={compare}>
         <GitFork size={16}/>{loading ? 'Comparing start dates…' : 'Compare start dates'}</button> :
@@ -74,14 +74,20 @@ export function InterventionWindow({ result, choice, autoCompare, onEvidence }: 
     </header>
     {error && <p role="alert">{error}</p>}
     {data && rows && <>
+      {data.timing.length > 2 && <div className="delay-summary">
+        <h3>{Math.round(Math.abs(difference)) > 0
+          ? <>With 20% more referrals, waiting one week could leave about {number.format(Math.round(Math.abs(difference)))} {difference > 0 ? 'more' : 'fewer'} referrals still waiting after {weeks} weeks.</>
+          : <>Starting now and waiting one week give similar average queues after {weeks} weeks.</>}</h3>
+        <dl>{data.timing.slice(0, 2).map((row, index) => <div key={row.label}><dt>{index ? 'Wait one week' : 'Start now'}</dt>
+          <dd><b>{number.format(Math.round(row.outcome.pending))}</b> still waiting</dd></div>)}</dl>
+      </div>}
+      <details><summary>Explore the timeline and demand tests</summary>
       <div className="sig-tabs">
         <button aria-pressed={!demand} onClick={() => setDemand(false)}>Timing · Demand +20%</button>
         <button aria-pressed={demand} onClick={() => setDemand(true)}>What if more students need help?</button>
       </div>
       <h3>{demand ? firstFailure ? 'First tested level with a failed or incomplete check · ' + firstFailure.label :
-        'All tested levels passed the applicable checks' : data.timing.length > 2 ?
-        'Waiting one week leaves ' + number.format(Math.abs(difference)) + (difference >= 0 ? ' more' : ' fewer') + ' pending referrals on average' :
-        'The horizon only allows immediate action and the baseline'}</h3>
+        'All tested levels passed the applicable checks' : 'How the waiting list changes each week'}</h3>
       <div className="timeline-grid">
         <div><Branches key={String(demand)} rows={rows} week={week} weeks={weeks}/>
           <input type="range" aria-label="Inspect queue week" value={week} max={weeks} min={0} step="1"
@@ -110,6 +116,7 @@ export function InterventionWindow({ result, choice, autoCompare, onEvidence }: 
       <p>Qualification checks normal and the selected stress, including an independent recheck.
         {demand ? ' Demand tests reuse seeds. Arrival counts and mix can vary. Each level is tested separately.' :
           ' Starts include implementation lead time. Later starts shorten active service at the same committed cost.'}</p>
+      </details>
       </details>
     </>}
   </section>

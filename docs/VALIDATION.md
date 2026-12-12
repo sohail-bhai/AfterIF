@@ -2,6 +2,8 @@
 
 ## Actionable Signals
 
+The simplified lead finding, three solution choices and paired timing summary passed the TypeScript/Vite build and all four Signals browser tests. The phone test checks the queue headline against the signal measurements and both rounded timing results against the simulation response, then opens the detailed timeline and demand comparison.
+
 Checked the change from `e6f64c2` on `feat/actionable-signals`. Ruff, TypeScript and the Vite production build passed. All 45 backend tests passed, with the existing Starlette TestClient deprecation warning. All 31 Chromium browser tests passed. After a final copy and automatic-loading adjustment, all four Signals browser tests passed again against the rebuilt production bundle.
 
 The source-specific investigation retained its department filters and evidence. The solution tests distinguish a delay before booking from slow request processing, separate human follow-up from simulated actions, and verify that the selected staffing-and-rebooking plan carries the edited target into the timing comparison. A 390 px browser initially widened to 497 px when long plan names appeared. Allowing the plan buttons to wrap restored the exact 390 px width with the demand comparison and its detailed table open.

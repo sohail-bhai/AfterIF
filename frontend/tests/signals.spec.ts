@@ -55,6 +55,7 @@ test('a source finding opens an offline investigation in its own scope', async (
   await row.getByRole('button', {name: 'View solutions'}).click()
   const detail = page.getByRole('dialog', {name: signal.title})
   await expect(detail.getByText('For your team to investigate')).toBeVisible()
+  await detail.getByText('Why these options?').click()
   const chat = page.waitForResponse('**/api/chat')
   await detail.getByRole('button', {name: 'Investigate this pattern'}).click()
   const answer = await (await chat).json()
@@ -75,9 +76,11 @@ test('the preventive goal is editable and timing uses the selected comparison', 
   const lead = data.signals[0]
   await expect(page.getByRole('heading', {name: lead.title})).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  await button(page, 'View solutions').first().click()
+  const queue = lead.measures.find(m => m.label === 'Still waiting')!
+  await expect(page.locator('.sig-lead article')).toContainText(`grew from ${queue.previous} to ${queue.current} referrals`)
+  await button(page, 'Compare ways to shorten the wait').click()
   const option = page.getByRole('dialog').locator('section').filter({hasText: 'Try staffing and rebooking together'})
-  await option.getByRole('button', {name: 'Test this solution'}).click()
+  await option.getByRole('button', {name: 'Try staffing and rebooking together'}).click()
   await expect(page.getByLabel('Budget (INR)')).toHaveValue(String(lead.context.constraints.budget_inr))
   await page.getByLabel('Target (days)', {exact:true}).fill('21')
   const job = page.waitForRequest('**/api/simulations/jobs')
@@ -91,6 +94,9 @@ test('the preventive goal is editable and timing uses the selected comparison', 
   const section = page.getByRole('region', {name: 'What happens if we delay?'})
   await section.scrollIntoViewIfNeeded()
   const window = await (await timing).json() as WindowResult
+  await expect(section.locator('.delay-summary dd b')).toHaveText(window.timing.slice(0, 2).map(row => Math.round(row.outcome.pending).toLocaleString('en-US')))
+  await expect(section.getByRole('slider')).toBeHidden()
+  await section.getByText('Explore the timeline and demand tests').click()
   await section.getByText('See all calculated outcomes').click()
   await expect(section.getByRole('row')).toHaveCount(5)
   await section.getByRole('slider').press('Home')

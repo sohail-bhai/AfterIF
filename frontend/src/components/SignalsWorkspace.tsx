@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, GitFork, MessageSquareText, ReceiptText, RefreshCw } from 'lucide-react'
+import { ArrowRight, MessageSquareText, ReceiptText, RefreshCw } from 'lucide-react'
 import { number, printDate } from '../api'
 import type { Briefing, Signal } from '../types'
 
@@ -88,24 +88,25 @@ function Problem({ signal, open }: {signal: Signal; open: () => void}) {
   </article>
 }
 
-function ProblemDetail({signal,actions,close,option}: {signal: Signal; actions: Actions; close: () => void; option?: Solution}) {
+function ProblemDetail({signal,actions,close}: {signal: Signal; actions: Actions; close: () => void}) {
   const dialog = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    dialog.current?.showModal()
-    if (option) dialog.current?.querySelector<HTMLElement>('[data-solution="' + option + '"]')?.focus()
-  }, [option])
+  useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} className="drawer problem-panel" onClose={close} aria-labelledby="problem-title">
     <button className="button secondary" onClick={() => dialog.current?.close()}>Back to Signals</button>
     <p>{signal.scope_label} · {printDate(signal.context.scope.period.start)}–{printDate(signal.context.scope.period.end)}</p>
-    <h2 id="problem-title">{signal.title}</h2><p>{signal.summary}</p><Measures signal={signal}/>
+    <h2 id="problem-title">{signal.title}</h2>
+    <h3>What could help?</h3>
+    {solutions(signal).map(key => <section key={key}>
+      {modeled(key) ? <button disabled={actions.disabled} className="button secondary" onClick={() => actions.prevent(signal,key)}>
+        {solution(key)[0]} <ArrowRight size={15}/></button> :
+        <><small>For your team to investigate</small><h4>{solution(key)[0]}</h4></>}
+      <p>{solution(key)[1]}</p>
+    </section>)}
+    <details><summary>Why these options?</summary><p>{signal.summary}</p><Measures signal={signal}/>
     <p><b>If this continues</b> · {signal.consequence}</p><p>{signal.limitation}</p>
     <div className="sig-actions"><button className="text-button" onClick={() => actions.proof(signal.evidence_ids)}><ReceiptText size={16}/> Evidence</button>
       <button disabled={actions.disabled} className="text-button" onClick={() => actions.investigate(signal)}><MessageSquareText size={16}/> Investigate this pattern</button></div>
-    <h3>What could help?</h3><p>{goalReason(signal.context.target)}</p>
-    {solutions(signal).map(key => <section key={key} data-solution={key} tabIndex={-1}><small>{modeled(key) ? 'Available to simulate' : 'For your team to investigate'}</small>
-      <h4>{solution(key)[0]}</h4><p>{solution(key)[1]}</p>
-      {modeled(key) && <button disabled={actions.disabled} className="button primary" onClick={() => actions.prevent(signal,key)}>Test this solution <GitFork size={15}/></button>}
-    </section>)}
+    <p>{goalReason(signal.context.target)}</p></details>
   </dialog>
 }
 
@@ -113,9 +114,9 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
   data: Briefing; actions: Actions; refresh: () => void; workspace: () => void
 }) {
   const [focus, setFocus] = useState<Signal | null>(null)
-  const [option, setOption] = useState<Solution>()
   const [lead, ...others] = data.signals
-  const queueMeasures = lead?.measures.filter(m => ['Still waiting', 'Over 21 days'].includes(m.label))
+  const queue = lead?.measures.find(m => m.label === 'Still waiting')
+  const longWait = lead?.measures.find(m => m.label === 'Over 21 days')
   return <section className="signals" aria-label="Signals briefing">
     <header className="sig-line"><h1>Signals</h1>
       <div className="sig-actions"><span>Synthetic history · {printDate(data.as_of, true)}</span>
@@ -130,10 +131,11 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
       {' '}with {printDate(data.previous.start)}–{printDate(data.previous.end)} · Eight weeks each</p>}
     <div className="sig-lead">
       {lead ? <article><span className="sig-kicker">{lead.scope_label} · Priority finding</span>
-        <h2>{lead.title}</h2><Measures signal={{...lead, measures: queueMeasures?.length ? queueMeasures : lead.measures.slice(0, 2)}}/>
-        <p>{lead.consequence}</p>
-        <div className="solution-strip">{solutions(lead).map(key => <button key={key} onClick={() => {setOption(key); setFocus(lead)}}>{solution(key)[0]}</button>)}</div>
-        <button className="button primary" onClick={() => setFocus(lead)}>View solutions <ArrowRight size={16}/></button>
+        <h2>{lead.title}</h2>
+        {queue && queue.current > queue.previous ? <p>The waiting list grew from <b>{number.format(queue.previous)}</b> to <b>{number.format(queue.current)}</b> referrals in eight weeks.
+          {longWait && <> Of those still waiting, <b>{number.format(longWait.current)}</b> have waited more than three weeks.</>}</p> : <p>{lead.summary}</p>}
+        <button className="button primary" onClick={() => setFocus(lead)}>
+          {queue ? 'Compare ways to shorten the wait' : 'View solutions'} <ArrowRight size={16}/></button>
         <details><summary>What changed and why it matters</summary>
           <p>{lead.consequence} {lead.limitation}</p><Measures signal={lead}/><p>{lead.rule}</p>
         </details>
@@ -144,7 +146,7 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
       {others.slice(0, 4).map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</section>}
     {(!!data.related.length || others.length > 4) && <details className="sig-linked"><summary>Supporting patterns and additional findings</summary>
       {[...data.related, ...others.slice(4)].map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</details>}
-    {focus && <ProblemDetail signal={focus} actions={actions} option={option} close={() => {setFocus(null); setOption(undefined)}}/>}
+    {focus && <ProblemDetail signal={focus} actions={actions} close={() => setFocus(null)}/>}
     <details className="sig-linked"><summary>How Signals prioritizes findings</summary>
       <p>Overlapping queue, demand and wait findings appear together. Sustained pressure across the pool comes first,
         then deteriorating waits, demand, process delays, interruptions, source gaps and slot reuse opportunities.

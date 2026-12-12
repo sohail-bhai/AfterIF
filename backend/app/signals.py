@@ -255,7 +255,7 @@ def discover(repo: Repository, end: date) -> Briefing:
             target = Goal(metric="backlog_end", value=now["end"])
         constraints = Constraints(budget_inr=200000, hiring_policy="none" if key in ("capacity", "intake") else "no_permanent")
         signals.append(Signal(id=key, title=title, summary=summary, consequence=consequence,
-                              scope_label=", ".join(s.name for s in sources) or "Shared appointment pool",
+                              scope_label=", ".join(s.name for s in sources) or "University counselling services",
                               limitation=limit, action=action, question=question, rule=rule, measures=measures,
                               evidence_ids=list(dict.fromkeys(r.id for r in receipts)),
                               context=Context(scope=goal_scope, baseline_version=data.version, target=target,
@@ -282,9 +282,9 @@ def discover(repo: Repository, end: date) -> Briefing:
     if reconciled:
         result.outlook = project(history, current, now)
     if reconciled and growing >= RULE.persistent and now["end"] - now["start"] >= RULE.queue_gain:
-        add("flow", "Referrals are outpacing exits",
+        add("flow", "The waiting list is growing week after week",
             f"The queue grew in {growing} of 8 weeks, even after {now['withdrawals']} withdrawals.",
-            "Unresolved referrals could accumulate.", "Scheduled slots include missed and cancelled appointments.",
+            "More students could still be waiting at the end of next week.", "Scheduled slots include missed and cancelled appointments.",
             "Compare extra staffing and slot recovery.", "Compare referrals, completed visits and backlog with the previous period.",
             "At least six growing weeks and 30 additional pending referrals after reconciling exits.",
             [pair("New referrals", queues, "new_referrals"), pair("Attended first visits", queues, "attended"),
@@ -300,7 +300,7 @@ def discover(repo: Repository, end: date) -> Briefing:
     if any(m.current - m.previous >= RULE.delay_days for m in wait_measures[:3]) or (
             wait_measures[-1].current - wait_measures[-1].previous >= RULE.late_points):
         wait_measures.sort(key=lambda m: m.current - m.previous, reverse=True)
-        add("wait", "Long waits are rising behind a steady median" if abs(median_move) <= 1 else "Wait times are deteriorating",
+        add("wait", "Long waits are growing even though the typical wait is steady" if abs(median_move) <= 1 else "Some students are waiting longer",
             f"{now['pending_over_21']} referrals have waited over 21 days. Another {access[1].value['approaching']} are at 14–21 days.",
             "More unresolved referrals could pass three weeks.", "Pending age and completed waits describe different groups.",
             "Stress-test longer waits and completion.", "Compare P90 waits and backlog with the previous period.",
@@ -310,9 +310,9 @@ def discover(repo: Repository, end: date) -> Briefing:
 
     cap = capacities[1].value
     if access[1].value["recovery_weeks"] >= RULE.persistent and cap["recoverable"] * 100 >= RULE.cancellation_pct * cap["scheduled"]:
-        add("capacity", "Advance cancellations leave room to act",
+        add("capacity", "Cancelled appointments could help students waiting",
             f"{cap['recoverable']} of {cap['unused']} unused slots were cancelled before the appointment day.",
-            "Without timely rebooking, usable appointments may stay empty.", "Notice and availability limit reuse.",
+            "An appointment can stay empty while someone else waits.", "Notice and availability limit reuse.",
             "Test slot recovery without hiring.", "How many slots go unused through cancellations and no-shows?",
             "Advance cancellations in six weeks or more and at least 4% of all scheduled slots.",
             [pair("Advance cancellations", capacities, "recoverable"), pair("Unused slots", capacities, "unused"),
@@ -322,9 +322,9 @@ def discover(repo: Repository, end: date) -> Briefing:
         old, new = [p.value["stages"] for p in paths]
         stage = max(new, key=lambda k: new[k] - old[k])
         if new[stage] - old[stage] >= RULE.stage_days:
-            add("intake", "Booking takes longer after intake" if stage == "Ready to booking" else f"Delays from {stage.lower()} are growing", f"The median time from {stage.lower()} rose from {old[stage]:g} to {new[stage]:g} days.",
-                "Slower handoffs may extend waits.", "Only ordered, completed paths are comparable. Association cannot establish cause.",
-                "Test expedited intake alongside scheduling changes.", "Where do referrals stall?",
+            add("intake", "Students wait longer to get a booking after their request is ready" if stage == "Ready to booking" else f"Delays from {stage.lower()} are growing", f"The median time from {stage.lower()} rose from {old[stage]:g} to {new[stage]:g} days.",
+                "Students could wait longer for their first visit.", "Only ordered, completed paths are comparable. Association cannot establish cause.",
+                "Review the delay before choosing a change.", "Where do referrals stall?",
                 "Stage median up two days with at least 80% ordered completed paths in both windows.",
                 [Measure(label=k, previous=old[k], current=new[k], unit=" days")
                  for k in sorted(new, key=lambda key: new[key] - old[key], reverse=True)], paths)
@@ -337,9 +337,9 @@ def discover(repo: Repository, end: date) -> Briefing:
                 slower.sort(key=lambda d: groups[1][d.id]["days"], reverse=True)
                 measures = [Measure(label=d.name, previous=groups[0][d.id]["days"],
                                     current=groups[1][d.id]["days"], unit=" days") for d in slower]
-                add("source", "Intake takes longer at these referral sources",
+                add("source", "These departments take longer to process requests",
                     f"Readiness took up to {measures[0].current:g} days at the median, versus {common:g} across eligible source medians.",
-                    "Later readiness can delay access to the shared pool.", "Source teams share counsellors. Referral mix may differ.",
+                    "A request that takes longer to process can reach scheduling later.", "Source teams share counsellors. Referral mix may differ.",
                     "Review intake handoffs and test faster processing.", "Compare intake delays and waits with the previous period.",
                     "Median intake two days above the median of at least three sources with ten ordered visits in each window.",
                     measures, paths, sources=slower)
@@ -369,8 +369,8 @@ def discover(repo: Repository, end: date) -> Briefing:
             summary += f" {now['pending_over_21']} have waited over three weeks."
         if "capacity" in by_id:
             summary += f" Review {cap['recoverable']} advance cancellations for possible reuse."
-        add("pressure", "Demand is outpacing first visits", summary,
-            "If intake holds, the queue could grow faster than the service can clear it.",
+        add("pressure", "More students are waiting for support", summary,
+            "If requests keep arriving at this rate, more students could face a longer wait.",
             "Intake and visits cover different cohorts. Rebooking may help close part of the gap.",
             "Compare temporary cover with slot recovery.", "Compare referrals, completed visits, backlog and waits with the previous period.",
             "A reconciled queue increase coincides with rising demand or deteriorating waits.",

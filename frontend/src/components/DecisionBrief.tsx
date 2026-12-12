@@ -8,7 +8,7 @@ import { checkLabel, closestTestedPlanLabel } from './labModel'
 const GOAL_METRICS: Record<GoalMetric, { key: keyof Outcome; label: string; unit: string }> = {
   median_first_wait_days: { key: 'final_four_week_median_days', label: 'Final-period median wait', unit: 'days' },
   p90_wait_days: { key: 'final_four_week_p90_days', label: 'Final-period P90 wait', unit: 'days' },
-  backlog_end: { key: 'pending', label: 'Pending at horizon end', unit: 'referrals' },
+  backlog_end: { key: 'pending', label: 'Still waiting at the end', unit: 'referrals' },
   overdue_rate: { key: 'overdue_rate', label: 'Pending overdue share', unit: '%' },
 }
 
@@ -63,7 +63,7 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
   ]
   const second = primary.key === 'pending'
     ? { key: 'p90_wait_days' as const, label: 'Completed-visit P90', unit: 'days' }
-    : { key: 'pending' as const, label: 'Pending at horizon end', unit: 'referrals' }
+    : { key: 'pending' as const, label: 'Still waiting at the end', unit: 'referrals' }
   const alternative = result.candidates.find((candidate) => candidate.plan.id !== option?.plan.id)
   const excluded = result.rejected[0]
   const measured = option?.guardrails.filter((gate) => ['Effectiveness', 'Equity', 'Resilience'].includes(gate.name)) ?? []

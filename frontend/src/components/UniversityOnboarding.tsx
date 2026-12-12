@@ -196,7 +196,7 @@ export function UniversityOnboarding({ metadata, onDone }: {
           </details>
           <button className="button secondary uni-continue" disabled={!valid || filling}>Continue <ArrowRight size={16}/></button>
         </form> : <>
-          <p>{step === 'connect' ? 'Alderbridge’s local SQLite demo brings departmental referrals into one shared counselling service.' :
+          <p>{step === 'connect' ? 'Connect Alderbridge’s local demo to see support requests from all 12 departments together.' :
             'Comparing consecutive eight-week periods for changes in access, capacity and demand.'}</p>
           {report && <div className="uni-validation"><ValidationResults report={report} onToggle={setPaused}/></div>}
           {error && <p role="alert">{error}</p>}

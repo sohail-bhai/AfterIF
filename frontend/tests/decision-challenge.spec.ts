@@ -247,7 +247,7 @@ test('the linked frontier previews affordability and restores the inspected camp
   const button = frontier.getByRole('button', { name: 'Test this budget' })
   const budget = frontier.getByRole('spinbutton', { name: 'Preview budget (₹)' })
   const slider = frontier.getByRole('slider', { name: 'Drag the budget line' })
-  const returnedLabel = /^4 temporary staff \+ Slot recovery ·/
+  const returnedLabel = /^4 temporary staff \+ Reuse cancelled appointments ·/
 
   await expect(condition).toHaveValue('high_demand')
   const closest = tighter.result.candidates.find(({ plan }) => plan.id === tighter.result.closest_plan_id)!

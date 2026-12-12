@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { GitFork, ReceiptText } from 'lucide-react'
 import { api, number, printDate, rupees } from '../api'
 import type { ComparisonRow, PlanResult, Simulation, WindowResult } from '../types'
@@ -21,8 +21,8 @@ function Branches({ rows, week, weeks }: { rows: ComparisonRow[]; week: number; 
   </svg>
 }
 
-export function InterventionWindow({ result, choice, onEvidence }: {
-  result: Simulation; choice: PlanResult; onEvidence: (ids: string[]) => void
+export function InterventionWindow({ result, choice, autoCompare, onEvidence }: {
+  result: Simulation; choice: PlanResult; autoCompare: boolean; onEvidence: (ids: string[]) => void
 }) {
   const [data, setData] = useState<WindowResult>()
   const [loading, setLoading] = useState(false)
@@ -32,38 +32,51 @@ export function InterventionWindow({ result, choice, onEvidence }: {
   const [week, setWeek] = useState(weeks)
   const section = useRef<HTMLElement>(null)
 
-  useEffect(() => {
-    if (data) section.current?.scrollIntoView({ block: 'start' })
-  }, [data])
-
-  async function compare() {
+  const started = useRef(false)
+  const compare = useCallback(async () => {
+    if (started.current) return
+    started.current = true
     setLoading(true)
     setError('')
     try {
       setData(await api<WindowResult>('/simulations/results/' + result.id + '/window?plan_id=' + choice.plan.id))
     } catch (reason) {
+      started.current = false
       setError((reason as Error).message)
     } finally {
       setLoading(false)
     }
-  }
+  }, [result.id, choice.plan.id])
+
+  useEffect(() => {
+    if (!autoCompare || !section.current) return
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect()
+        void compare()
+      }
+    })
+    observer.observe(section.current)
+    return () => observer.disconnect()
+  }, [autoCompare, compare])
 
   const rows = data && (demand ? data.demand : data.timing)
   const firstFailure = data?.demand.find(r => r.failed.length)
   const delay = data?.timing[1]
   const difference = delay && data ? delay.outcome.pending - data.timing[0].outcome.pending : 0
-  return <section ref={section} className="timing" aria-label="Intervention Window">
-    <header className="sig-line"><div><h2>Intervention Window</h2>
-      <p>{choice.plan.label} · {printDate(result.projected_start)}–{printDate(result.projected_end, true)}</p></div>
-      {!data ? <button className="button secondary" disabled={loading} onClick={compare}>
-        <GitFork size={16}/>{loading ? 'Testing matched futures…' : 'Compare intervention timing'}</button> :
+  return <section ref={section} className="timing" aria-label="What happens if we delay?">
+    <header className="sig-line"><div><h2>{demand ? 'What if more students need help?' : 'What happens if we delay?'}</h2>
+      <p>{demand ? 'Modeled at five referral levels' : 'Modeled with 20% more referrals'} · {choice.plan.label} · {printDate(result.projected_start)}–{printDate(result.projected_end, true)}</p></div>
+      {!data && autoCompare && !error ? <span role="status">Comparing start dates…</span> :
+        !data ? <button className="button secondary" disabled={loading} onClick={compare}>
+        <GitFork size={16}/>{loading ? 'Comparing start dates…' : 'Compare start dates'}</button> :
         <button className="text-button" onClick={() => onEvidence([data.evidence.id])}><ReceiptText size={16}/> Timing evidence</button>}
     </header>
     {error && <p role="alert">{error}</p>}
     {data && rows && <>
       <div className="sig-tabs">
         <button aria-pressed={!demand} onClick={() => setDemand(false)}>Timing · Demand +20%</button>
-        <button aria-pressed={demand} onClick={() => setDemand(true)}>Demand sensitivity</button>
+        <button aria-pressed={demand} onClick={() => setDemand(true)}>What if more students need help?</button>
       </div>
       <h3>{demand ? firstFailure ? 'First tested level with a failed or incomplete check · ' + firstFailure.label :
         'All tested levels passed the applicable checks' : data.timing.length > 2 ?
@@ -77,7 +90,12 @@ export function InterventionWindow({ result, choice, onEvidence }: {
           {rows.map((r,i) => <div className="sig-line" key={r.label}>
             <span style={{color: strokes[i]}}>{r.label}</span><b>{number.format(r.pending[week])}</b></div>)}</div>
       </div>
-      <div className="table-scroll" tabIndex={0} role="region" aria-label="Timing outcomes">
+      {demand && <div className="demand-levels">{rows.map(r => <div key={r.label}><strong>{r.label}</strong>
+        <span>{r.failed.length ? 'Check missed' : r.qualified ? 'Checks met' : 'Normal conditions'}</span>
+        <small>{r.outcome.pending} still waiting</small></div>)}</div>}
+      <p>{demand ? 'Each tested increase uses the same plan. The first missed check applies to that tested level.' :
+        'Starting now includes setup time. Waiting leaves fewer weeks to help students at the same committed cost.'}</p>
+      <details><summary>See all calculated outcomes</summary><div className="table-scroll" tabIndex={0} role="region" aria-label="Timing outcomes">
         <table><thead><tr><th>Scenario</th><th>Median / P90 days</th><th>Pending</th><th>Pending &gt;21d</th>
           <th>Completed</th><th>Target met</th><th>Fully active</th><th>Cost</th><th>Checks</th></tr></thead>
           <tbody>{rows.map(r => <tr key={r.label}>
@@ -92,6 +110,7 @@ export function InterventionWindow({ result, choice, onEvidence }: {
       <p>Qualification checks normal and the selected stress, including an independent recheck.
         {demand ? ' Demand tests reuse seeds. Arrival counts and mix can vary. Each level is tested separately.' :
           ' Starts include implementation lead time. Later starts shorten active service at the same committed cost.'}</p>
+      </details>
     </>}
   </section>
 }

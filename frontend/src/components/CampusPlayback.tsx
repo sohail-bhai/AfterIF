@@ -280,7 +280,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, goalLabe
           {!inspection && (act === 4 || act === 5) && <span data-key="opening"><i /> Opening queue mark</span>}
           {act >= 1 && <span data-key="slots"><i /><i /> Booked / unused slots · horizon</span>}
           {act >= 3 && staffed && <span data-key="capacity"><i /> Temporary capacity</span>}
-          {act >= 3 && recover && <span data-key="recovery"><i /> Slot recovery route</span>}
+          {act >= 3 && recover && <span data-key="recovery"><i /> Rebooking route</span>}
         </div>}
         {!exploring && !inspection && act >= 2 && run.worlds.length > 1 && <div className="campus-camera" role="group" aria-label="Focus a campus">
           {run.worlds.map(({ plan }, index) => <button key={plan.plan.id} type="button" aria-label={'View ' + plan.plan.label}

@@ -154,7 +154,7 @@ export function displayedQueue(run: CampusRun, world: CampusRun['worlds'][number
 export function planChanges(plan: Plan) {
   return [
     plan.temporary_staff ? plan.temporary_staff + ' temporary staff' : '',
-    plan.recover_slots ? 'Slot recovery' : '',
-    plan.expedite_intake ? 'Expedited intake' : '',
+    plan.recover_slots ? 'Reuse cancelled appointments' : '',
+    plan.expedite_intake ? 'Process requests faster' : '',
   ].filter(Boolean)
 }

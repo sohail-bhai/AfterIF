@@ -85,7 +85,7 @@ def test_steady_median_can_hide_longer_waits(repo, monkeypatch):
     monkeypatch.setattr(Analytics, "wait", fixed_median)
     found = discover(repo, repo.dataset.as_of)
     wait = next(s for s in found.related if s.id == "wait")
-    assert "steady median" in wait.title
+    assert "typical wait is steady" in wait.title
     assert next(m for m in wait.measures if m.label == "P90 wait").current == 25
     assert wait.context.target.metric == "p90_wait_days"
 

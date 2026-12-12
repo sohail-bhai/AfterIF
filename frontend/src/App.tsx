@@ -15,6 +15,7 @@ import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures, SAVED_JOB, SAVED_SUBMISSION } from './components/Futures'
 import { shareLayout } from './components/labModel'
 import { Reports } from './components/Reports'
+import { goalReason, solution, type Solution } from './components/solutions'
 import { SignalsWorkspace } from './components/SignalsWorkspace'
 import { ConnectionDetails, UniversityOnboarding, loadProfile, PROFILE, type Profile } from './components/UniversityOnboarding'
 import type { Briefing, Signal, Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
@@ -44,6 +45,7 @@ function App() {
   const [signalError, setSignalError] = useState('')
   const [refresh, setRefresh] = useState(0)
   const [origin, setOrigin] = useState<Signal | null>(null)
+  const [option,setOption] = useState<Solution | undefined>()
   const [direct, setDirect] = useState(false)
   const [navExpanded, setNavExpanded] = useState(false)
   const [operationalOpen, setOperationalOpen] = useState(false)
@@ -223,9 +225,10 @@ function App() {
     }
   }
 
-  function fromSignal(signal: Signal, simulate: boolean) {
+  function fromSignal(signal: Signal, simulate: boolean, selectedOption?: Solution) {
     if (!simulate) resetConversation()
     setOrigin(signal)
+    setOption(selectedOption)
     setDirect(simulate)
     setWeeks(8)
     setDepartment(signal.context.scope.department_ids.join(','))
@@ -364,7 +367,7 @@ function App() {
 
           {page === 'signals' && overview && metadata && (brief ?
             <SignalsWorkspace data={brief} actions={{ disabled: busy || simulationBusy || snapshotPending,
-              investigate: signal => fromSignal(signal, false), prevent: signal => fromSignal(signal, true), proof: openProof }}
+              investigate: signal => fromSignal(signal, false), prevent: (signal,key) => fromSignal(signal, true,key), proof: openProof }}
               refresh={() => { setBrief(null); setSignalError(''); setOrigin(null); setDirect(false) }}
               workspace={() => showPage('overview', true)}/> :
             signalError ? <div role="alert">{signalError} <button className="text-button" onClick={() => {
@@ -372,7 +375,8 @@ function App() {
             }}>Retry</button></div> : <p role="status">Checking routine service records…</p>)}
           {origin && (page === 'planning' || (page === 'overview' && !direct)) && <div className="sig-origin">
             <button className="text-button" onClick={() => showPage('signals', true)}>Signals</button>
-            <b>{origin.title} · {origin.scope_label}</b>
+            <div><b>{origin.title} · {origin.scope_label}</b>
+              {page === 'planning' && <p>{option && <strong>{solution(option)[0]}. </strong>}{goalReason(origin.context.target)} Edit the goal below, then select Test plans.</p>}</div>
             <button className="text-button" onClick={() => openProof(origin.evidence_ids)}>Signal evidence</button>
             {page === 'overview' && <button className="text-button" disabled={busy || simulationBusy || snapshotPending}
               onClick={() => {
@@ -451,7 +455,7 @@ function App() {
             ))}</div>}
           </section>}
           {overview && metadata && <div hidden={page !== 'planning'}><Futures overview={overview} departments={metadata.departments}
-            active={page === 'planning'} context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}
+            solutionKey={origin && direct ? option : undefined} active={page === 'planning'} context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}
             originQuestion={direct ? undefined : selectedExchange?.question} onReturn={() => showPage('overview')}
             chatResultId={direct || scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
             onDiscuss={(result) => {

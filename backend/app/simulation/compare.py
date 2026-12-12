@@ -28,7 +28,7 @@ RECOVERY_COST = {0: (0, 0), 25: (6000, 500), 50: (9000, 750), 75: (15000, 1200)}
 ACTIONS = [
     {"id": "temporary", "name": "Temporary routine staff", "levels": [0, 1, 2, 3, 4], "lead_weeks": 1,
      "cost": "₹6,000 activation + ₹5,500 per active week per person", "effect": "Five weekday slots per person per day"},
-    {"id": "intake", "name": "Expedited intake", "levels": list(INTAKE_COST), "lead_weeks": 0,
+    {"id": "intake", "name": "Process requests faster", "levels": list(INTAKE_COST), "lead_weeks": 0,
      "cost": "₹9,500 to ₹26,500 once", "effect": "Reduce administrative duration using the existing clinical schedule"},
     {"id": "recovery", "name": "Cancellation recovery", "levels": list(RECOVERY_COST), "lead_weeks": 1,
      "cost": "Activation plus an active-week cost, varying by coverage",
@@ -58,9 +58,9 @@ def catalogue(weeks: int, *, expanded: bool = False) -> list[Plan]:
         if staff:
             labels.append(f"{staff} temporary staff" + (f" from week {delay + 1}" if expanded else ""))
         if intake:
-            labels.append(f"Intake −{intake}%" if expanded else "Expedited intake")
+            labels.append(f"Intake −{intake}%" if expanded else "Process requests faster")
         if recovery:
-            labels.append(f"Recover {recovery}% of eligible slots" if expanded else "Slot recovery")
+            labels.append(f"Recover {recovery}% of eligible slots" if expanded else "Reuse cancelled appointments")
         activation, active_week = RECOVERY_COST[recovery]
         cost = staff * (6000 + 5500 * max(0, weeks - delay)) + INTAKE_COST[intake] + activation + active_week * (weeks - 1)
         id = (f"staff-{staff}-intake-{intake}-recovery-{recovery}-lead-{delay}" if expanded else
@@ -361,7 +361,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
         "Wait goals use visits completed in the final four weeks or the full horizon when shorter. Completed waits and pending ages are also reported for the full horizon.",
         "Pending overdue share uses all in-scope initial and incoming referrals as its denominator. Future withdrawals are held at zero.",
         "The exam stress adds 35% demand for up to two weeks inside the horizon. Demand and staff shocks otherwise persist through the selected horizon.",
-        "Costs and lead times are synthetic. Temporary capacity may start in week two or week three depending on the plan. Slot recovery starts in week two.",
+        "Costs and lead times are synthetic. Temporary capacity may start in week two or week three depending on the plan. Rebooking starts in week two.",
         f"The ranking uses the {OBJECTIVE_LABELS[request.objective].lower()} objective. Qualifying options come first. "
         "Ties consider guarded target attainment, worst pending overdue share, modeled cost and stable plan ID.",
     ]

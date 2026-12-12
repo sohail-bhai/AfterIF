@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import type { Briefing, DemoValidation, WindowResult } from '../src/types'
+import { modeled, solutions } from '../src/components/solutions'
 
 const button = (page: Page, name: string) => page.getByRole('button', {name, exact: true})
 
@@ -34,7 +35,7 @@ test('animated registration, validation and automatic discovery persist locally 
   await button(page, 'Skip to Signals').click()
   await expect(page.getByRole('heading', {name: data.signals[0].title})).toBeVisible()
   await button(page, 'Demand vs visits').click()
-  await expect(page.getByText(/One-week mean absolute error/)).toBeVisible()
+  await expect(page.getByText(/forecast was off by an average/)).toBeVisible()
   await button(page, 'Proof').click()
   await expect(page.getByRole('heading', {name: 'Four-week queue outlook'})).toBeVisible()
   await page.keyboard.press('Escape')
@@ -50,8 +51,10 @@ test('a source finding opens an offline investigation in its own scope', async (
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const {data} = await register(page)
   const signal = data.signals.find(s => s.id === 'source')!
-  const detail = page.locator('.sig-detail').filter({hasText: signal.title})
-  await detail.locator('summary').click()
+  const row = page.locator('.problem-row').filter({hasText: signal.title})
+  await row.getByRole('button', {name: 'View solutions'}).click()
+  const detail = page.getByRole('dialog', {name: signal.title})
+  await expect(detail.getByText('For your team to investigate')).toBeVisible()
   const chat = page.waitForResponse('**/api/chat')
   await detail.getByRole('button', {name: 'Investigate this pattern'}).click()
   const answer = await (await chat).json()
@@ -72,23 +75,40 @@ test('the preventive goal is editable and timing uses the selected comparison', 
   const lead = data.signals[0]
   await expect(page.getByRole('heading', {name: lead.title})).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  await button(page, 'Explore preventive interventions').click()
+  await button(page, 'View solutions').first().click()
+  const option = page.getByRole('dialog').locator('section').filter({hasText: 'Try staffing and rebooking together'})
+  await option.getByRole('button', {name: 'Test this solution'}).click()
   await expect(page.getByLabel('Budget (INR)')).toHaveValue(String(lead.context.constraints.budget_inr))
   await page.getByLabel('Target (days)', {exact:true}).fill('21')
   const job = page.waitForRequest('**/api/simulations/jobs')
+  const timing = page.waitForResponse('**/window?plan_id=*')
   await button(page, 'Test plans').click()
   const request = (await job).postDataJSON()
   expect(request.scope).toEqual(lead.context.scope)
   expect(request.target.value).toBe(21)
-  const timing = page.waitForResponse('**/window?plan_id=*')
-  await button(page, 'Compare intervention timing').click()
+  await expect(page.locator('.solution-results button[aria-pressed="true"]')).toContainText(/temporary|counsellor/i, {timeout: 25000})
+  await expect(page.locator('.solution-results button[aria-pressed="true"]')).toContainText(/reuse cancelled appointments/i)
+  const section = page.getByRole('region', {name: 'What happens if we delay?'})
+  await section.scrollIntoViewIfNeeded()
   const window = await (await timing).json() as WindowResult
-  const section = page.getByRole('region', {name: 'Intervention Window'})
+  await section.getByText('See all calculated outcomes').click()
   await expect(section.getByRole('row')).toHaveCount(5)
   await section.getByRole('slider').press('Home')
   await expect(section.getByText('Pending · Week 0')).toBeVisible()
-  await button(page, 'Demand sensitivity').click()
+  await button(page, 'What if more students need help?').click()
   await expect(section.getByRole('row')).toHaveCount(6)
   expect(window.timing[0].pending).toEqual(window.demand[2].pending)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
+test('suggestions distinguish booking delays, early processing and potential slot reuse', async ({request}) => {
+  const data: Briefing = await (await request.get('/api/signals')).json()
+  const capacity = data.signals.find(s => s.id === 'capacity')!
+  expect(solutions(capacity)).toEqual(['list', 'contact', 'reuse'])
+  expect(solutions(capacity).filter(modeled)).toEqual(['reuse'])
+  const stage = data.signals.find(s => s.id === 'intake')!
+  const forStage = (label: string) => solutions({...stage, measures: [{...stage.measures[0], label}]})
+  expect(forStage('Ready to booking')).toEqual(['booking', 'reuse'])
+  expect(forStage('Booking to first visit')).toEqual(['contact', 'reuse'])
+  expect(forStage('Received to processed')).toEqual(['handoff', 'intake'])
 })

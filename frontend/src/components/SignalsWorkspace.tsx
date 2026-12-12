@@ -1,12 +1,14 @@
-import { useState } from 'react'
-import { ArrowRight, ChevronDown, GitFork, MessageSquareText, ReceiptText, RefreshCw } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { ArrowRight, GitFork, MessageSquareText, ReceiptText, RefreshCw } from 'lucide-react'
 import { number, printDate } from '../api'
 import type { Briefing, Signal } from '../types'
+
+import { solutions, solution, modeled, goalReason, type Solution } from './solutions'
 
 type Actions = {
   disabled: boolean
   investigate: (signal: Signal) => void
-  prevent: (signal: Signal) => void
+  prevent: (signal: Signal, option: Solution) => void
   proof: (ids: string[]) => void
 }
 
@@ -17,8 +19,8 @@ function Trend({ data, proof }: { data: Briefing; proof: Actions['proof'] }) {
   const projection = (flow ? outlook?.demand : outlook?.pending) ?? []
   const first = history.map(w => flow ? w.referrals : w.pending)
   const second = flow ? history.map(w => w.attended) : []
-  const max = Math.ceil(Math.max(...first, ...second, ...projection) * 1.12 / 10) * 10
-  const x = (i: number) => 16 + i * 520 / (first.length + projection.length - 1)
+  const max = Math.max(10, Math.ceil(Math.max(...first, ...second, ...projection) * 1.12 / 10) * 10)
+  const x = (i: number) => 16 + i * 520 / Math.max(1, first.length + projection.length - 1)
   const y = (v: number) => 185 - v * 167 / max
   const last = history.length - 1
   const line = (values: number[], start = 0) => values.map((v, i) => x(i + start) + ',' + y(v)).join(' ')
@@ -40,7 +42,7 @@ function Trend({ data, proof }: { data: Briefing; proof: Actions['proof'] }) {
       {flow && <polyline points={line(second)} stroke="#a2d5bb" strokeWidth="3" fill="none"/>}
       <line x1={x(last)} x2={x(last)} y1="12" y2="185" stroke="#93a2ba" strokeDasharray="3 5"/>
       <polyline points={line([first[last], ...projection], last)} fill="none" stroke="#e9c38a" strokeWidth="3.5" strokeDasharray="7 5"/>
-      {[0, 7, last].map(i => <g key={i}>
+      {[...new Set([0, Math.min(7, last), last])].map(i => <g key={i}>
         <circle cx={x(i)} cy={y(first[i])} r="4.5" fill="#cbd9ff"/>
         <text x={x(i)} y={y(first[i]) - 12} textAnchor={i ? 'middle' : 'start'}>{first[i]}</text>
         <text x={x(i)} y="207" textAnchor={i ? 'middle' : 'start'}>{printDate(history[i].end)}</text>
@@ -49,8 +51,8 @@ function Trend({ data, proof }: { data: Briefing; proof: Actions['proof'] }) {
     </svg>
     <figcaption>Observed weekly{flow && <span> · First visits in green</span>}{outlook && <em> · Forecast dashed</em>}</figcaption>
     {outlook && <div className="sig-outlook">{flow ?
-      <>Next week’s forecast is <b>{outlook.demand[0]} referrals</b>. One-week mean absolute error was {outlook.error} across four historical tests.</> :
-      <>At recent exit rates, {outlook.crossing ?
+      <>Next week’s forecast is <b>{outlook.demand[0]} referrals</b>. Across four earlier tests, next week’s forecast was off by an average of {outlook.error} referrals.</> :
+      <>If first visits and withdrawals continue at recent rates, {outlook.crossing ?
         <>the queue could cross <b>{outlook.watch} pending (+20%) by {printDate(outlook.crossing)}</b>.</> :
         <>the queue stays below the +20% watch line for four weeks.</>} This assumes unchanged service.</>}
     </div>}
@@ -77,33 +79,43 @@ function Measures({ signal }: { signal: Signal }) {
   </div>
 }
 
-function ActionsRow({ signal, actions, lead = false }: { signal: Signal; actions: Actions; lead?: boolean }) {
-  return <div className="sig-actions">
-    <button disabled={actions.disabled} className={lead ? 'button primary' : 'button secondary'} onClick={() => actions.prevent(signal)}>
-      <GitFork size={17}/> Explore preventive interventions</button>
-    <button disabled={actions.disabled} className="text-button" onClick={() => actions.investigate(signal)}>
-      <MessageSquareText size={16}/> Investigate this pattern</button>
-    <button className="text-button" onClick={() => actions.proof(signal.evidence_ids)}><ReceiptText size={16}/> Evidence</button>
-  </div>
+function Problem({ signal, open }: {signal: Signal; open: () => void}) {
+  const measure = signal.measures.find(m => m.label === 'Still waiting') ?? signal.measures[0]
+  return <article className="problem-row"><div><small>{signal.scope_label}</small>
+    <h3><button onClick={open}>{signal.title}</button></h3><p>{signal.consequence}</p></div>
+    <div><strong>{measure.previous}{measure.unit} → {measure.current}{measure.unit}</strong><small>{measure.label}</small></div>
+    <div><b>{solution(solutions(signal)[0])[0]}</b><button className="text-button" onClick={open}>View solutions <ArrowRight size={15}/></button></div>
+  </article>
 }
 
-function Detail({ signal, actions }: { signal: Signal; actions: Actions }) {
-  return <details className="sig-detail">
-    <summary><span>{signal.scope_label}</span><strong>{signal.title}</strong>
-      <span>{signal.measures[0].previous}{signal.measures[0].unit} → {signal.measures[0].current}{signal.measures[0].unit}</span>
-      <ChevronDown size={18}/></summary>
-    <div className="sig-detail-body">
-      <div><p>{signal.summary} {signal.consequence}</p><b>{signal.action}</b><p>{signal.limitation}</p></div>
-      <div><Measures signal={signal}/><p>{signal.rule}</p></div>
-    </div>
-    <ActionsRow signal={signal} actions={actions}/>
-  </details>
+function ProblemDetail({signal,actions,close,option}: {signal: Signal; actions: Actions; close: () => void; option?: Solution}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    dialog.current?.showModal()
+    if (option) dialog.current?.querySelector<HTMLElement>('[data-solution="' + option + '"]')?.focus()
+  }, [option])
+  return <dialog ref={dialog} className="drawer problem-panel" onClose={close} aria-labelledby="problem-title">
+    <button className="button secondary" onClick={() => dialog.current?.close()}>Back to Signals</button>
+    <p>{signal.scope_label} · {printDate(signal.context.scope.period.start)}–{printDate(signal.context.scope.period.end)}</p>
+    <h2 id="problem-title">{signal.title}</h2><p>{signal.summary}</p><Measures signal={signal}/>
+    <p><b>If this continues</b> · {signal.consequence}</p><p>{signal.limitation}</p>
+    <div className="sig-actions"><button className="text-button" onClick={() => actions.proof(signal.evidence_ids)}><ReceiptText size={16}/> Evidence</button>
+      <button disabled={actions.disabled} className="text-button" onClick={() => actions.investigate(signal)}><MessageSquareText size={16}/> Investigate this pattern</button></div>
+    <h3>What could help?</h3><p>{goalReason(signal.context.target)}</p>
+    {solutions(signal).map(key => <section key={key} data-solution={key} tabIndex={-1}><small>{modeled(key) ? 'Available to simulate' : 'For your team to investigate'}</small>
+      <h4>{solution(key)[0]}</h4><p>{solution(key)[1]}</p>
+      {modeled(key) && <button disabled={actions.disabled} className="button primary" onClick={() => actions.prevent(signal,key)}>Test this solution <GitFork size={15}/></button>}
+    </section>)}
+  </dialog>
 }
 
 export function SignalsWorkspace({ data, actions, refresh, workspace }: {
   data: Briefing; actions: Actions; refresh: () => void; workspace: () => void
 }) {
+  const [focus, setFocus] = useState<Signal | null>(null)
+  const [option, setOption] = useState<Solution>()
   const [lead, ...others] = data.signals
+  const queueMeasures = lead?.measures.filter(m => ['Still waiting', 'Over 21 days'].includes(m.label))
   return <section className="signals" aria-label="Signals briefing">
     <header className="sig-line"><h1>Signals</h1>
       <div className="sig-actions"><span>Synthetic history · {printDate(data.as_of, true)}</span>
@@ -118,8 +130,10 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
       {' '}with {printDate(data.previous.start)}–{printDate(data.previous.end)} · Eight weeks each</p>}
     <div className="sig-lead">
       {lead ? <article><span className="sig-kicker">{lead.scope_label} · Priority finding</span>
-        <h2>{lead.title}</h2><p>{lead.summary}</p>
-        <strong>{lead.action}</strong><ActionsRow signal={lead} actions={actions} lead/>
+        <h2>{lead.title}</h2><Measures signal={{...lead, measures: queueMeasures?.length ? queueMeasures : lead.measures.slice(0, 2)}}/>
+        <p>{lead.consequence}</p>
+        <div className="solution-strip">{solutions(lead).map(key => <button key={key} onClick={() => {setOption(key); setFocus(lead)}}>{solution(key)[0]}</button>)}</div>
+        <button className="button primary" onClick={() => setFocus(lead)}>View solutions <ArrowRight size={16}/></button>
         <details><summary>What changed and why it matters</summary>
           <p>{lead.consequence} {lead.limitation}</p><Measures signal={lead}/><p>{lead.rule}</p>
         </details>
@@ -127,9 +141,10 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
       {!!data.history.length && <Trend data={data} proof={actions.proof}/>}
     </div>
     {!!others.length && <section className="sig-more"><h2>Where to act</h2>
-      {others.slice(0, 4).map(s => <Detail signal={s} key={s.id} actions={actions}/>)}</section>}
+      {others.slice(0, 4).map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</section>}
     {(!!data.related.length || others.length > 4) && <details className="sig-linked"><summary>Supporting patterns and additional findings</summary>
-      {[...data.related, ...others.slice(4)].map(s => <Detail signal={s} key={s.id} actions={actions}/>)}</details>}
+      {[...data.related, ...others.slice(4)].map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</details>}
+    {focus && <ProblemDetail signal={focus} actions={actions} option={option} close={() => {setFocus(null); setOption(undefined)}}/>}
     <details className="sig-linked"><summary>How Signals prioritizes findings</summary>
       <p>Overlapping queue, demand and wait findings appear together. Sustained pressure across the pool comes first,
         then deteriorating waits, demand, process delays, interruptions, source gaps and slot reuse opportunities.

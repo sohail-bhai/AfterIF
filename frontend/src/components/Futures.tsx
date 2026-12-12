@@ -6,6 +6,7 @@ import { BrandMark } from './BrandMark'
 import { campusThumbnail } from './campus/site'
 import { FutureTrajectory } from './FutureTrajectory'
 import { TailComparison } from './TailComparison'
+import { matches, solution, type Solution } from './solutions'
 import { InterventionWindow } from './InterventionWindow'
 import { DecisionBrief } from './DecisionBrief'
 import { ChallengeComparison, ChallengeEditor, type Assumption, type AssumptionChange, type AssumptionOption, type ChallengeSource } from './DecisionChallenge'
@@ -171,6 +172,7 @@ function changeAssumption(form: Inputs, id: Assumption, value: string): Inputs {
 }
 
 type FuturesProps = {
+  solutionKey?: Solution
   overview: Overview
   departments: Department[]
   active: boolean
@@ -184,7 +186,7 @@ type FuturesProps = {
   onBusyChange: (busy: boolean) => void
 }
 
-export function Futures({ overview, departments, active, context, chatResultId, originQuestion, onReturn, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
+export function Futures({ solutionKey, overview, departments, active, context, chatResultId, originQuestion, onReturn, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
   const [form, setForm] = useState<Inputs>(() => inputsFrom(context, overview.dataset.seed))
   const [result, setResult] = useState<Simulation | null>(null)
   const [resultKey, setResultKey] = useState<string | null>(null)
@@ -342,7 +344,10 @@ export function Futures({ overview, departments, active, context, chatResultId, 
       if (!active || revision !== runRevision.current || (appliedChat.current != null && initiatedJob.current !== activeId && !matching?.challenge)) return
       const applyResult = () => {
         setResult(saved)
-        setSelected(preferredPlan(saved)?.plan.id ?? null)
+        const suggested = solutionKey && !matching?.challenge
+          ? saved.candidates.filter(row => matches(row.plan, solutionKey)) : []
+        const initial = suggested.find(row => row.eligible) ?? suggested[0] ?? preferredPlan(saved)
+        setSelected(initial?.plan.id ?? null)
         setResultKey(matching?.key ?? null)
         setPlayback(initiatedJob.current === activeId && !matching?.challenge ? saved.id : null)
       }
@@ -362,7 +367,7 @@ export function Futures({ overview, departments, active, context, chatResultId, 
       applyResult()
     }).catch((failure: unknown) => { if (active) setError(displayError(failure)) })
     return () => { active = false }
-  }, [activeId, resultId])
+  }, [activeId, resultId, solutionKey])
 
   function update<K extends keyof Inputs>(key: K, value: Inputs[K]) {
     setForm((old) => ({ ...old, [key]: value }))
@@ -679,11 +684,18 @@ export function Futures({ overview, departments, active, context, chatResultId, 
         </div>}
         {showResults && result && <>
         <div data-review-view="brief" tabIndex={-1} hidden={reviewView === 'crash' && !!choice}>
+          {canTestBudget && solutionKey && <section className="solution-results"><h2>{solution(solutionKey)[0]}</h2>
+            <p>These tested plans use the suggested approach. Compare their timing or inspect all plans below.</p>
+            {result.candidates.some(r => matches(r.plan, solutionKey)) ? result.candidates.filter(r => matches(r.plan, solutionKey)).map(r =>
+              <button className="button secondary" key={r.plan.id} aria-pressed={choice?.plan.id === r.plan.id}
+                onClick={() => setSelected(r.plan.id)}>{r.plan.label} · {r.eligible ? 'Meets the checks' : 'Did not qualify'}</button>) :
+              <p>No matching plan was tested within these limits.</p>}
+          </section>}
+          {canTestBudget && choice && <InterventionWindow key={result.id + choice.plan.id} result={result}
+            choice={choice} autoCompare={!!solutionKey && choice.eligible} onEvidence={onEvidence} />}
           <DecisionBrief key={result.id + ':' + selected} result={result} overview={overview} option={choice} disabled={disabled} stale={!!stale}
             onChallenge={mayChallenge ? () => setChallengeOpen(true) : undefined} tools={!challenge ? decisionTools : undefined}
             onEvidence={onEvidence} onDraft={(option) => onDraft(result, option)} onDiscuss={() => onDiscuss(result)} onEdit={editGoal} />
-          {canTestBudget && choice && <InterventionWindow key={result.id + choice.plan.id} result={result}
-            choice={choice} onEvidence={onEvidence} />}
         </div>
         <details className="card technical-results">
           <summary>Technical results</summary>

@@ -25,7 +25,7 @@ export function Reports({ overview, workspace, departments, scopeControls, statu
       <div>
         <p className="report-workspace">{workspace}</p>
         <h1 id="report-title">Wellbeing service report</h1>
-        <p>Historical service performance from synthetic records.</p>
+        <p>Requests, waiting times and first visits in the synthetic service records.</p>
       </div>
       <button type="button" className="button primary" onClick={() => window.print()} disabled={status !== 'ready'}>
         <Printer size={17} aria-hidden="true" /> Print report

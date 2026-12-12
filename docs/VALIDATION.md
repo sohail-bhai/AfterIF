@@ -1,5 +1,13 @@
 # Validation · 12 December 2026
 
+## Actionable Signals
+
+Checked the change from `e6f64c2` on `feat/actionable-signals`. Ruff, TypeScript and the Vite production build passed. All 45 backend tests passed, with the existing Starlette TestClient deprecation warning. All 31 Chromium browser tests passed. After a final copy and automatic-loading adjustment, all four Signals browser tests passed again against the rebuilt production bundle.
+
+The source-specific investigation retained its department filters and evidence. The solution tests distinguish a delay before booking from slow request processing, separate human follow-up from simulated actions, and verify that the selected staffing-and-rebooking plan carries the edited target into the timing comparison. A 390 px browser initially widened to 497 px when long plan names appeared. Allowing the plan buttons to wrap restored the exact 390 px width with the demand comparison and its detailed table open.
+
+Reviewed the running desktop journey from registration through a recommended intervention and the phone demand comparison. Screenshots and the journey recording are stored separately from source under the ignored `.afterif/actionable` directory.
+
 ## Proactive intelligence
 
 From checkpoint f0c935e, ran Ruff 0.15.12, the complete backend suite (45 passed with the existing Starlette TestClient deprecation warning), TypeScript no-emit checks, and the Vite production build. The complete local Playwright suite passed in Edge (30 tests) and again in Chromium 1255 (30 tests) after refining the analyst handoff and grouping tied sources. The browser tests exercise the registration, live demo audit, automatic discovery, refresh on reload, replay, source filters, simulation inputs, timing and sensitivity, plus the existing decision flows.

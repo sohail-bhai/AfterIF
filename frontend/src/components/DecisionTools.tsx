@@ -28,7 +28,7 @@ function Blockers({ result }: { result: Simulation }) {
   }
   const limits = [...new Set(result.rejected.flatMap(({ reasons }) => reasons))]
   return <details className="comparison-details rescue-blockers">
-    <summary>What blocked qualification</summary>
+    <summary>Why some plans did not pass</summary>
     {limits.length > 0 && <div>
       <h4>{number.format(result.rejected.length)} ruled out before testing</h4>
       <ul>{limits.map((reason) => <li key={reason}>{reason}</li>)}</ul>

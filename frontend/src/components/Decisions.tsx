@@ -134,12 +134,12 @@ export function Decisions({ highlight, onEvidence, onPlanning }: { highlight: st
           <div><dt>Responsible role</dt><dd>{entry.request.owner_role}</dd></div>
           <div><dt>Review date</dt><dd>{printDate(entry.request.review_date, true)}</dd></div>
           <div><dt>Modeled cost</dt><dd>{rupees.format(entry.plan.plan.modeled_cost_inr)}</dd></div>
-          <div><dt>Projected end backlog</dt><dd>{number.format(entry.baseline.pending)} baseline → {number.format(entry.plan.outcome.pending)} with plan</dd></div>
+          <div><dt>Still waiting at the end of the simulation</dt><dd>{number.format(entry.baseline.pending)} without action → {number.format(entry.plan.outcome.pending)} with the plan</dd></div>
         </dl>
         {entry.request.rationale && <p className="decision-rationale">{entry.request.rationale}</p>}
         <h3>Proposed actions</h3>
         <ol>{entry.actions.map((action) => <li key={action}>{action}</li>)}</ol>
-        <h3>Contingency</h3><p>{entry.contingency}</p>
+        <h3>If the plan falls short</h3><p>{entry.contingency}</p>
         <h3>Operational checks</h3>
         <ul className="decision-checks">{entry.plan.guardrails.map((gate) => <li key={gate.name}>
           <span>{gate.name}</span><TestStatus status={gate.status} />

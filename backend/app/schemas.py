@@ -170,6 +170,7 @@ class Overview(Contract):
 
 
 class ChatRequest(Contract):
+    signal_id: Key | None = None
     conversation_id: Key | None = None
     message: str = Field(min_length=1, max_length=600)
     mode: Literal["quick", "deep"] = "quick"

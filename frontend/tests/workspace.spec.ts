@@ -1,3 +1,4 @@
+import { openWorkspace } from './openWorkspace'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 
@@ -14,7 +15,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   page.on('request', (request) => {
     if (!new URL(request.url()).hostname.match(/^(127\.0\.0\.1|localhost)$/)) remoteRequests.push(request.url())
   })
-  await page.goto('/')
+  await openWorkspace(page)
   await expect(page.getByRole('heading', { name: 'Improve access to student wellbeing support' })).toBeVisible()
   await expect(page.getByText('Synthetic demo data')).toBeVisible()
   await expect(page.getByText('Offline analyst')).toBeVisible()
@@ -87,7 +88,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
 for (const width of [1366, 1024, 390]) {
   test('workspace fits a ' + width + 'px viewport', async ({ page }) => {
     await page.setViewportSize({ width, height: width === 1366 ? 768 : width === 390 ? 844 : 880 })
-    await page.goto('/')
+    await openWorkspace(page)
     await expect(page.getByRole('textbox', { name: 'Ask an operations question' })).toBeInViewport()
     if (width === 390) {
       const starters = page.locator('.starter-questions').getByRole('button')
@@ -109,7 +110,7 @@ for (const width of [1366, 1024, 390]) {
 }
 
 test('multi-measure investigation opens the evidence canvas and carries a comparison back into chat', async ({ page }) => {
-  await page.goto('/')
+  await openWorkspace(page)
   const composer = page.getByRole('textbox', { name: 'Ask an operations question' })
   await expect(composer).toBeInViewport()
   await composer.fill('Compare referrals and backlog from the last four weeks with the previous four weeks.')
@@ -133,7 +134,7 @@ test('multi-measure investigation opens the evidence canvas and carries a compar
 
 test('Deep search renders the actual paired queue and search counts', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
   await page.getByText('Advanced settings', { exact: true }).click()
   await page.getByLabel('Search depth').selectOption('deep')
@@ -169,7 +170,7 @@ test('Deep search renders the actual paired queue and search counts', async ({ p
 })
 
 test('the keyboard composer grows and keeps draft and evidence context across navigation', async ({ page }) => {
-  await page.goto('/')
+  await openWorkspace(page)
   const composer = page.getByRole('textbox', { name: 'Ask an operations question' })
   await expect(composer).toBeInViewport()
   const navToggle = page.getByRole('button', { name: 'Expand navigation' })

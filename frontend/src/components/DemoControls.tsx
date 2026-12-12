@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { CirclePower, Laptop, RotateCcw, X } from 'lucide-react'
 
-export function DemoControls({ configured, offline, busy, resetting, error, onOffline, onReset, onClose }: {
+export function DemoControls({ configured, offline, busy, resetting, error, onOffline, onReset, onReplay, onClose }: {
   configured: boolean; offline: boolean; busy: boolean; resetting: boolean; error: string
-  onOffline: (value: boolean) => void; onReset: () => void; onClose: () => void
+  onOffline: (value: boolean) => void; onReset: () => void; onReplay: () => void; onClose: () => void
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
@@ -19,6 +19,7 @@ export function DemoControls({ configured, offline, busy, resetting, error, onOf
       <input type="checkbox" checked={offline || !configured} disabled={!configured || busy}
         onChange={(event) => onOffline(event.target.checked)} />
     </label>
+    <button className="text-button" disabled={busy || resetting} onClick={onReplay}><RotateCcw size={16}/> Replay onboarding</button>
     <p>Reset opens a fresh demonstration session with the same synthetic dataset. Previous audit records stay in the local database.</p>
     {busy && <p className="subtle">Reset is available once the current investigation or simulation finishes.</p>}
     {error && <p className="inline-error" role="alert">{error}</p>}

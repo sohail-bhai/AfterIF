@@ -6,6 +6,7 @@ import { BrandMark } from './BrandMark'
 import { campusThumbnail } from './campus/site'
 import { FutureTrajectory } from './FutureTrajectory'
 import { TailComparison } from './TailComparison'
+import { InterventionWindow } from './InterventionWindow'
 import { DecisionBrief } from './DecisionBrief'
 import { ChallengeComparison, ChallengeEditor, type Assumption, type AssumptionChange, type AssumptionOption, type ChallengeSource } from './DecisionChallenge'
 import { DecisionTools } from './DecisionTools'
@@ -681,6 +682,8 @@ export function Futures({ overview, departments, active, context, chatResultId, 
           <DecisionBrief key={result.id + ':' + selected} result={result} overview={overview} option={choice} disabled={disabled} stale={!!stale}
             onChallenge={mayChallenge ? () => setChallengeOpen(true) : undefined} tools={!challenge ? decisionTools : undefined}
             onEvidence={onEvidence} onDraft={(option) => onDraft(result, option)} onDiscuss={() => onDiscuss(result)} onEdit={editGoal} />
+          {canTestBudget && choice && <InterventionWindow key={result.id + choice.plan.id} result={result}
+            choice={choice} onEvidence={onEvidence} />}
         </div>
         <details className="card technical-results">
           <summary>Technical results</summary>

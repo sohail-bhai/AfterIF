@@ -1,3 +1,4 @@
+import { openWorkspace } from './openWorkspace'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { number } from '../src/api'
 import { nonDominated } from '../src/components/DecisionFrontier'
@@ -32,7 +33,7 @@ function captureRun(page: Page, cached = false) {
 
 async function prepare(page: Page, days = '20') {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Why are first appointments taking so long?', exact: true }).click()
   await page.getByRole('button', { name: 'Set a service goal', exact: true }).click()
   await page.getByLabel('Target (days)', { exact: true }).fill(days)

@@ -1,3 +1,4 @@
+import { openWorkspace } from './openWorkspace'
 import { expect, test } from '@playwright/test'
 import { ACTS, ACT_STARTS, STRESS_REOPEN, campusRun, displayedQueue, locate, qualifiedPlans, simulatedWeek } from '../src/components/campus/model'
 import type { PlanResult, Simulation } from '../src/types'
@@ -17,7 +18,7 @@ test('inspect saved scenarios and alternative campuses without another model run
   page.on('request', (request) => {
     if (request.method() === 'POST' && /\/api\/simulations\/(preview|jobs)$/.test(request.url())) modelRequests++
   })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
   const saved = page.waitForResponse((response) => response.ok() && /\/api\/simulations\/results\//.test(response.url()))
   await page.getByRole('button', { name: 'Test plans' }).click()
@@ -165,7 +166,7 @@ test('inspect saved scenarios and alternative campuses without another model run
 
 test('a ten-day goal with no qualifying plan leads back to the editable goal', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
   const goal = page.getByLabel('Target (days)', { exact: true })
   await goal.fill('10')
@@ -194,7 +195,7 @@ test('two qualifying plans stay available until the leader chooses one', async (
   page.on('request', (request) => {
     if (request.method() === 'POST' && request.url().endsWith('/api/simulations/jobs')) jobs++
   })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Why are first appointments taking so long?' }).click()
   await page.getByRole('button', { name: 'Set a service goal' }).click()
   await page.getByLabel('Target (days)', { exact: true }).fill('40')

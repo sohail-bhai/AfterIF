@@ -1,4 +1,14 @@
-# Validation · 11 December 2026
+# Validation · 12 December 2026
+
+## Proactive intelligence
+
+From checkpoint f0c935e, ran Ruff 0.15.12, the complete backend suite (45 passed with the existing Starlette TestClient deprecation warning), TypeScript no-emit checks, and the Vite production build. The complete local Playwright suite passed in Edge (30 tests) and again in Chromium 1255 (30 tests) after refining the analyst handoff and grouping tied sources. The browser tests exercise the registration, live demo audit, automatic discovery, refresh on reload, replay, source filters, simulation inputs, timing and sensitivity, plus the existing decision flows.
+
+GitHub Actions run 48940358089 reported 393 px document width on a 390 px phone when opening the long-wait comparison. The automatic grid track inherited the comparison selector's intrinsic width. In Edge the child measured 358 px in a 326 px content box before the fix. A zero-minimum grid track kept the selector inside the content box. The original exact 390 px assertions passed before and after revealing long waits.
+
+Reviewed the local production experience and recordings at 1440 × 900 and 390 × 844, including autofill, source mapping, completed analysis replay, Signals, investigation, prevention, timing and sensitivity. Screenshots and recordings are under ignored .afterif/proactive. Also loaded the connection receipt from Data & methodology. The browser test checks that the journey makes only local requests.
+
+The published SQLite demo contained 2,720 new referrals over 24 weeks. The closing eight-week receipt reconciled 239 opening + 1,120 new − 812 attended − 31 withdrawals = 516 pending. Of these, 108 were older than 21 days. There were 71 advance cancellations. The conditional four-week projection ended at 658 pending using recent exits. The 20-day goal, eight-week simulation with seed 74 and Demand +20% projected mean closing queues of 432, 513.8 and 600.2 for immediate, one-week-later and two-week-later starts of four temporary staff plus slot recovery. No action projected 1,039.8. The first tested demand increase with failed checks for that plan was +30%.
 
 ## Linked frontier and budget preview
 

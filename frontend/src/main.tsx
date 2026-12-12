@@ -8,6 +8,8 @@ import './prototype.css'
 import './campus.css'
 import './immersive.css'
 import './decision-tools.css'
+import './signals.css'
+import './university.css'
 
 installTheme()
 createRoot(document.getElementById('root')!).render(<App />)

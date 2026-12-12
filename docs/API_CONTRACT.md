@@ -2,16 +2,25 @@
 
 The FastAPI models in backend/app/schemas.py and backend/app/simulation/contracts.py generate /openapi.json. frontend/src/types.ts mirrors the response types the browser consumes. API dates are ISO calendar dates. Reporting bounds are inclusive. Monetary inputs are whole INR.
 
+The connection, briefing and timing response models live in connection.py, signals.py and simulation/window.py. The briefing includes dataset version and hash, as_of, period, previous, weekly history, ranked signals, grouped components in related, evidence, optional outlook and a coverage note. Each finding includes comparison measures, scope, a rule, next action, question, evidence IDs and an editable planning context. The current scan rechecks demo coverage. Historical evaluation reads only events through the cutoff. Insufficient coverage returns a note with empty findings. Repeating the request refreshes the analysis.
+
+To investigate, send the finding's signal_id and exact question as message on a new conversation. The server resolves the current finding and initial context. A mismatched question or missing signal returns 409. Combining a signal with an existing conversation, simulation or scope patch returns 422. For direct prevention the browser preloads the context into the existing editor. Testing requires explicit submission.
+
+Intervention Window rows include label, full-horizon outcome, weekly pending (including opening), guarded attainment fraction, qualification, failed or incomplete checks, committed cost and fully active weeks. Qualification is null for the reference and normal-only rows. Receipt retrieval uses the workspace cookie. See the [operational policy](PROACTIVE_INTELLIGENCE.md).
+
 | Method and path | Purpose |
 | --- | --- |
 | GET /api/health | Version, provider mode, simulation availability |
 | GET /api/metadata | Dataset, source departments, cohort floor and catalogue |
-| GET /api/overview?weeks=8 | Default period KPIs, charts and receipts. Optional from, to, department_id |
-| POST /api/chat | Message with optional conversation ID, context patch, selected simulation result ID, trace ID, and offline flag. Returns findings, charts, receipt-linked summary and actions, follow-ups and simulation references |
+| GET /api/demo/validation | Check published SQLite data and source mappings. Returns version, tables, reporting weeks, mapped source counts, referral, appointment and slot totals, processing omissions, incomplete paths and a receipt. A broken manifest returns 409. |
+| GET /api/signals | Recompute the university-wide briefing. Optional as_of is an inclusive ISO date in published history. Returns 422 outside it. |
+| GET /api/overview?weeks=8 | Default period KPIs, charts and receipts. Optional from, to and up to 12 repeated department_id values |
+| POST /api/chat | Message with optional signal_id or conversation ID, context patch, selected simulation result ID, trace ID, and offline flag. Returns findings, charts, receipt-linked summary and actions, follow-ups and simulation references |
 | GET /api/chat/progress/{id} | Data checks that actually completed for the active workspace and the supplied trace ID |
 | POST /api/workspace/reset | Accepts an empty JSON object and issues a fresh local workspace cookie. Existing SQLite records are retained. |
 | GET /api/conversations/{id} | Recent exchanges and context in this workspace |
 | GET /api/evidence/{id} | Receipt identified by a metric, chart, finding, or comparison |
+| GET /api/simulations/results/{id}/window?plan_id=… | Re-evaluate a selected candidate from a completed parallel run. Returns timing and demand rows, sample count and simulation evidence. Missing comparison returns 404. Unsupported plan or version returns 422. |
 | POST /api/simulations/preview | Target, constraints, scenario, reporting scope, dataset version and seed. One paired future |
 | POST /api/simulations/jobs | Preview fields plus scenario_set, search_depth, samples_per_plan and max_candidates. Returns HTTP 202 and actual planned work counts |
 | GET /api/simulations/jobs/{id} | Progress, elapsed time, cache hit and eventual result ID |

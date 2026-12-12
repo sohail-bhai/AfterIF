@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import {
   ArrowDownToLine, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
   ClipboardCheck, Clock3, Database, FileText, FlaskConical, GitFork, History, LayoutGrid, PanelLeftClose, PanelLeftOpen,
-  ReceiptText, Search, Settings2, UsersRound,
+  Radio, ReceiptText, Search, Settings2, UsersRound,
 } from 'lucide-react'
 import { api, number, printDate } from './api'
 import { AnalystPanel } from './components/Analyst'
@@ -15,10 +15,13 @@ import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures, SAVED_JOB, SAVED_SUBMISSION } from './components/Futures'
 import { shareLayout } from './components/labModel'
 import { Reports } from './components/Reports'
-import type { Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
+import { SignalsWorkspace } from './components/SignalsWorkspace'
+import { ConnectionDetails, UniversityOnboarding, loadProfile, PROFILE, type Profile } from './components/UniversityOnboarding'
+import type { Briefing, Signal, Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
 
-type Page = 'overview' | 'history' | 'planning' | 'decisions' | 'reports' | 'methods'
+type Page = 'signals' | 'overview' | 'history' | 'planning' | 'decisions' | 'reports' | 'methods'
 const NAV = [
+  { page: 'signals', title: 'Signals', short: 'Signals', Icon: Radio },
   { page: 'overview', title: 'Workspace', short: 'Workspace', Icon: LayoutGrid },
   { page: 'planning', title: 'Parallel Futures', short: 'Futures', Icon: GitFork },
   { page: 'decisions', title: 'Decisions', short: 'Decisions', Icon: ClipboardCheck },
@@ -27,7 +30,7 @@ const NAV = [
   { page: 'methods', title: 'Data & methodology', short: 'Data', Icon: Database },
 ] as const
 const TITLES: Record<Page, string> = {
-  overview: 'Workspace', history: 'Investigation history', planning: 'Parallel Futures',
+  signals: 'Signals', overview: 'Workspace', history: 'Investigation history', planning: 'Parallel Futures',
   decisions: 'Decisions', reports: 'Reports', methods: 'Data & methodology',
 }
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
@@ -35,7 +38,13 @@ const CHAT_KEY = 'afterif-conversation'
 const OFFLINE_KEY = 'afterif-offline-analyst'
 
 function App() {
-  const [page, setPage] = useState<Page>('overview')
+  const [page, setPage] = useState<Page>('signals')
+  const [profile, setProfile] = useState<Profile | null>(loadProfile)
+  const [brief, setBrief] = useState<Briefing | null>(null)
+  const [signalError, setSignalError] = useState('')
+  const [refresh, setRefresh] = useState(0)
+  const [origin, setOrigin] = useState<Signal | null>(null)
+  const [direct, setDirect] = useState(false)
   const [navExpanded, setNavExpanded] = useState(false)
   const [operationalOpen, setOperationalOpen] = useState(false)
   const [overview, setOverview] = useState<Overview | null>(null)
@@ -103,10 +112,23 @@ function App() {
   }, [retry])
 
   useEffect(() => {
+    if (!metadata || !profile || page !== 'signals' || brief) return
+    const controller = new AbortController()
+    api<Briefing>('/signals', { signal: controller.signal }).then(result => {
+      if (controller.signal.aborted) return
+      if (result.content_hash !== metadata.dataset.content_hash || result.as_of !== metadata.dataset.as_of) {
+        throw new Error('The dataset changed. Reload the workspace.')
+      }
+      setBrief(result)
+    }).catch(error => { if (!controller.signal.aborted) setSignalError(error.message) })
+    return () => controller.abort()
+  }, [metadata, profile, page, brief, refresh])
+
+  useEffect(() => {
     if (!health) return
     let active = true
     const params = new URLSearchParams({ weeks: String(weeks) })
-    if (department) params.set('department_id', department)
+    if (department) department.split(',').forEach(id => params.append('department_id', id))
     api<Overview>('/overview?' + params.toString()).then((data) => {
       if (active) { setOverview(data); setPageError('') }
     }).catch((error: Error) => {
@@ -146,6 +168,10 @@ function App() {
       if (fromTop) window.scrollTo({ top: 0, behavior: 'instant' })
       return
     }
+    if (next === 'signals' && profile) {
+      setBrief(null)
+      setSignalError('')
+    }
     scrollPositions.current[page] = window.scrollY
     nextScroll.current = fromTop ? 0 : scrollPositions.current[next] ?? 0
     setPage(next)
@@ -159,7 +185,7 @@ function App() {
     }
   }
 
-  async function ask(question: string, simulationId?: string) {
+  async function ask(question: string, simulationId?: string, signal?: Signal) {
     if (!overview || inFlight.current || snapshotPending) return false
     inFlight.current = true
     const run = crypto.randomUUID()
@@ -169,14 +195,17 @@ function App() {
     setPendingQuestion(question)
     setChatError('')
     setOperationalOpen(false)
-    const scope = (!chatId || scopeChanged) && !simulationId ? overview.scope : undefined
+    const scope = !signal && (!chatId || scopeChanged) && !simulationId ? overview.scope : undefined
     try {
       const answer = await api<Answer>('/chat', {
         method: 'POST', body: JSON.stringify({
-          conversation_id: chatId, message: question, context_patch: scope ? { scope } : undefined,
+          conversation_id: signal ? null : chatId, message: question, signal_id: signal?.id,
+          context_patch: scope ? { scope } : undefined,
           simulation_result_id: simulationId, trace_id: run, offline,
         }),
       })
+      setDirect(false)
+      if (!signal && origin && JSON.stringify(answer.context.scope) !== JSON.stringify(origin.context.scope)) setOrigin(null)
       setChatId(answer.conversation_id)
       sessionStorage.setItem(CHAT_KEY, answer.conversation_id)
       setExchanges((old) => [...old.slice(-23), { question, answer }])
@@ -194,7 +223,24 @@ function App() {
     }
   }
 
+  function fromSignal(signal: Signal, simulate: boolean) {
+    if (!simulate) resetConversation()
+    setOrigin(signal)
+    setDirect(simulate)
+    setWeeks(8)
+    setDepartment(signal.context.scope.department_ids.join(','))
+    setScopeChanged(false)
+    if (simulate) {
+      showPage('planning', true)
+    } else {
+      showPage('overview', true)
+      void ask(signal.question, undefined, signal)
+    }
+  }
+
   function resetConversation() {
+    setOrigin(null)
+    setDirect(false)
     setChatId(null)
     setExchanges([])
     setSelectedMessageId(null)
@@ -225,7 +271,7 @@ function App() {
     <label className="select-wrap">
       <CalendarDays size={16} /><span className="sr-only">Reporting window</span>
       <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
-        setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true)
+        setOrigin(null); setDirect(false); setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true)
       }}>
         {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
       </select><ChevronDown size={14} className="select-chevron" />
@@ -233,19 +279,39 @@ function App() {
     <label className="select-wrap">
       <Search size={16} /><span className="sr-only">Source department</span>
       <select value={department} disabled={busy || snapshotPending} onChange={(event) => {
-        setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true)
+        setOrigin(null); setDirect(false); setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true)
       }}>
-        <option value="">All departments</option>{metadata.departments.map((item) =>
+        <option value="">All departments</option>
+        {department.includes(',') && <option value={department}>{department.split(',').map(id =>
+          metadata.departments.find(item => item.id === id)?.name).join(', ')}</option>}
+        {metadata.departments.map((item) =>
           <option key={item.id} value={item.id}>{item.name}</option>)}
       </select><ChevronDown size={14} className="select-chevron" />
     </label>
   </>
 
+  if (!profile) {
+    if (pageError) return <main className="page" role="alert">{pageError} <button onClick={() => window.location.reload()}>Retry</button></main>
+    if (!metadata) return <main className="page" role="status">Opening AFTERIF…</main>
+    return <UniversityOnboarding metadata={metadata} onDone={(saved, data) => {
+      try {
+        localStorage.setItem(PROFILE, JSON.stringify(saved))
+      } catch {
+        setPageError('This browser blocked local storage. The profile is available for this session.')
+      }
+      setProfile(saved)
+      setSignalError('')
+      setBrief(data)
+      showPage('signals', true)
+      window.scrollTo(0, 0)
+    }}/>
+  }
+
   return (
     <div className={'shell' + (navExpanded ? ' nav-expanded' : '')}>
       <a href="#main-content" className="skip-link">Skip to workspace</a>
       <aside className="sidebar">
-        <button className="brand" onClick={() => showPage('overview', true)} aria-label="AFTERIF workspace">
+        <button className="brand" onClick={() => showPage('signals', true)} aria-label="AFTERIF workspace">
           <span className="brand-icon"><BrandMark size={27} /></span>
           <span className="brand-name">AFTERIF</span>
         </button>
@@ -270,7 +336,7 @@ function App() {
         <header className="topbar">
           <div className="breadcrumbs">
             <span className="top-wordmark"><BrandMark size={20} />AFTERIF</span>
-            <span className="workspace-name">{metadata?.workspace ?? 'Alderbridge University'}</span>
+            <span className="workspace-name">{profile.name}</span>
             <ChevronRight size={15} aria-hidden="true" /><span className="location-name">{TITLES[page]}</span>
           </div>
           <div className="top-indicators">
@@ -285,7 +351,7 @@ function App() {
           </div>
         </header>
         <div className={'page page-' + page}>
-          {page !== 'overview' && page !== 'reports' && page !== 'planning' && <div className="page-intro">
+          {page !== 'signals' && page !== 'overview' && page !== 'reports' && page !== 'planning' && <div className="page-intro">
             <h1>{TITLES[page]}</h1>
           </div>}
           {pageError && <div className="error-banner" role="alert"><div><strong>Workspace unavailable</strong><p>{pageError}</p></div>
@@ -296,6 +362,24 @@ function App() {
             <div className="loading-bars" aria-hidden="true"><i /><i /><i /></div>
           </div>}
 
+          {page === 'signals' && overview && metadata && (brief ?
+            <SignalsWorkspace data={brief} actions={{ disabled: busy || simulationBusy || snapshotPending,
+              investigate: signal => fromSignal(signal, false), prevent: signal => fromSignal(signal, true), proof: openProof }}
+              refresh={() => { setBrief(null); setSignalError(''); setOrigin(null); setDirect(false) }}
+              workspace={() => showPage('overview', true)}/> :
+            signalError ? <div role="alert">{signalError} <button className="text-button" onClick={() => {
+              setSignalError(''); setRefresh(value => value + 1)
+            }}>Retry</button></div> : <p role="status">Checking routine service records…</p>)}
+          {origin && (page === 'planning' || (page === 'overview' && !direct)) && <div className="sig-origin">
+            <button className="text-button" onClick={() => showPage('signals', true)}>Signals</button>
+            <b>{origin.title} · {origin.scope_label}</b>
+            <button className="text-button" onClick={() => openProof(origin.evidence_ids)}>Signal evidence</button>
+            {page === 'overview' && <button className="text-button" disabled={busy || simulationBusy || snapshotPending}
+              onClick={() => {
+                if (selected?.context.target) showPage('planning', true)
+                else fromSignal(origin, true)
+              }}>Explore preventive interventions</button>}
+          </div>}
           {page === 'overview' && overview && metadata && <>
             <AnalystPanel selected={selectedExchange}
               suggestions={metadata.supported_questions} departments={metadata.departments} scopeControls={scopeControls}
@@ -306,6 +390,7 @@ function App() {
               onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
               onPlanning={(answer, source) => shareLayout('decision-question', source, () => {
                 flushSync(() => {
+                  setDirect(false)
                   setSelectedMessageId(answer.message_id)
                   showPage('planning', !answer.referenced_simulation_id || !!answer.preview_result_id)
                 })
@@ -358,7 +443,7 @@ function App() {
               <button className="button secondary" onClick={() => showPage('overview', true)}>Open workspace</button>
             </div> : <div className="history-list">{[...exchanges].reverse().map(({ question, answer }) => (
               <button key={answer.message_id} className="history-item" onClick={() => {
-                setSelectedMessageId(answer.message_id); showPage('overview', true)
+                setOrigin(null); setDirect(false); setSelectedMessageId(answer.message_id); showPage('overview', true)
               }}>
                 <span>{question}<small>{answer.intent.replaceAll('_', ' ')} · {printDate(answer.context.scope.period.start)}–{printDate(answer.context.scope.period.end)}</small></span>
                 <ChevronRight size={18} />
@@ -366,9 +451,9 @@ function App() {
             ))}</div>}
           </section>}
           {overview && metadata && <div hidden={page !== 'planning'}><Futures overview={overview} departments={metadata.departments}
-            active={page === 'planning'} context={planningContext} onBusyChange={setSimulationBusy}
-            originQuestion={selectedExchange?.question} onReturn={() => showPage('overview')}
-            chatResultId={scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
+            active={page === 'planning'} context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}
+            originQuestion={direct ? undefined : selectedExchange?.question} onReturn={() => showPage('overview')}
+            chatResultId={direct || scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
             onDiscuss={(result) => {
               showPage('overview', true)
               void ask('Explain the plan checks in this comparison.', result.id)
@@ -383,6 +468,7 @@ function App() {
               <div className="section-marker"><Database size={20} /><h2>Synthetic source records</h2></div>
               <p>Alderbridge University is fictitious. The scenario strip summarizes the Team 74 Track 05 challenge.
                 The workspace calculates its measurements from a separate seeded history of routine first appointments.</p>
+              <ConnectionDetails/>
               <details className="small-details"><summary>Dataset details</summary><dl className="receipt-fields">
                 <div><dt>Dataset</dt><dd>{metadata.dataset.version}</dd></div>
                 <div><dt>Seed</dt><dd>{metadata.dataset.seed}</dd></div>
@@ -410,7 +496,15 @@ function App() {
       {demoOpen && <DemoControls configured={health?.provider_mode === 'configured'} offline={offline}
         busy={busy || simulationBusy} resetting={resetBusy} error={resetError} onClose={() => setDemoOpen(false)}
         onOffline={(next) => { setOffline(next); sessionStorage.setItem(OFFLINE_KEY, String(next)) }}
-        onReset={() => void resetDemo()} />}
+        onReplay={() => {
+          try { localStorage.removeItem(PROFILE) } catch { /* Session-only profile */ }
+          setDemoOpen(false)
+          setProfile(null)
+          setOrigin(null)
+          setDirect(false)
+          setBrief(null)
+          window.scrollTo(0, 0)
+        }} onReset={() => void resetDemo()} />}
     </div>
   )
 }

@@ -1,8 +1,9 @@
+import { openWorkspace } from './openWorkspace'
 import { expect, test } from '@playwright/test'
 
 test('jump from a scoped finding to its supporting chart and keep the proof receipt', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Why are first appointments taking so long?' }).click()
   const figures = page.getByRole('region', { name: 'Verified figures' })
   await expect(figures.getByRole('region', { name: 'Median first wait' })).toHaveText(/21 days.*9 in 10 completed first visits were within 25 days/)
@@ -39,7 +40,7 @@ test('jump from a scoped finding to its supporting chart and keep the proof rece
 
 test('the campus entrance runs on a first visit and keeps the composer available', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
-  await page.goto('/')
+  await openWorkspace(page)
   const preview = page.getByRole('figure', { name: 'Parallel Futures preview' })
   const composer = page.getByRole('textbox', { name: 'Ask an operations question' })
   await expect(preview).toHaveAttribute('data-entrance', 'true')
@@ -47,12 +48,14 @@ test('the campus entrance runs on a first visit and keeps the composer available
   await expect(composer).toHaveValue('Draft during entrance')
 
   await page.reload()
+  await page.getByRole('button', { name: 'Workspace', exact: true }).click()
   await expect(preview.locator('canvas')).toBeVisible()
   await expect(preview).not.toHaveAttribute('data-entrance', 'true')
 
   await page.evaluate(() => localStorage.removeItem('afterif-campus-introduced'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload()
+  await page.getByRole('button', { name: 'Workspace', exact: true }).click()
   await expect(preview.locator('canvas')).toBeVisible()
   await expect(preview).not.toHaveAttribute('data-entrance', 'true')
 })

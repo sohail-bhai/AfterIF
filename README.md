@@ -1,6 +1,6 @@
 # AFTERIF
 
-**Explore before you decide.** Team 74 · Track 05 · ServiceNow Virtual Co-Innovation Day
+**See what’s coming. Explore before you decide.** Team 74 · Track 05 · ServiceNow Virtual Co-Innovation Day
 
 The Head of Student Wellbeing at fictitious Alderbridge University can investigate routine first-appointment access, trace figures to their source, compare bounded operational plans, stress-test them, and record a local decision. The competition scenario describes a 40% rise in referrals, 12 fragmented departments, and a typical 21-day wait. The workspace labels these separately from its synthetic measurements and projections.
 
@@ -40,10 +40,12 @@ npm run build --prefix frontend
 
 ## Try the workflow
 
+On first launch, choose **Use demo university**, **Continue** and **Connect demo database**. AFTERIF checks the local SQLite history and opens **Signals**. Review the linked queue and wait findings, switch to **Demand vs visits**, then choose **Investigate this pattern** or **Explore preventive interventions**. The profile stays in this browser. **Demo controls** can replay registration. **Data & methodology** retains the connection checks. See the [review policy](docs/PROACTIVE_INTELLIGENCE.md).
+
 1. In **Workspace**, ask “Why are first appointments taking so long?” Then ask “Compare referrals and backlog from the last four weeks with the previous four weeks.” Watch the canvas change and open **Proof** on a chart or finding. The operational snapshot is below the investigation.
 2. Use **Set a service goal** to edit the goal, deadline, budget and hiring limits. You can also ask “Can we reach a median first wait of 20 days in 8 weeks with a budget of ₹2 lakh and no permanent hiring?” and use **Compare plans** from the answer.
 3. Click **Test plans**. The prepared default uses **Standard**, **Normal conditions** and **Demand +20%**, with four samples per scenario and seed 74. **Future Explorer** shows which plans were tested and which passed the model checks. If several plans pass, choose one to compare. **Expand lab** opens a screen-sharing view. At **Decide**, use **Inspect futures** to check another situation or week. Campus markers represent aggregate referral flow and queue density.
-4. Use **Check longer waits** and then **Compare waits over 21 days**. The prepared comparison uses expedited intake and slot recovery at the same staffing level. **Decision brief** compares the synthetic historical median with both modeled futures.
+4. For a selected plan, open **Compare intervention timing** below the decision brief and scrub the queue timeline. **Demand sensitivity** tests five demand levels. Use **Check longer waits** and then **Compare waits over 21 days**. The prepared comparison uses expedited intake and slot recovery at the same staffing level. **Decision brief** compares the synthetic historical median with both modeled futures.
 5. From the brief, use **Challenge this decision** to change one assumption and **Retest plans**. Try a ₹1,85,000 cap on the prepared 20-day goal. When zero plans qualify, open **Find a way forward**. The earlier plan becomes budget-eligible at ₹1,92,250. Compare that change with the timeline, target, and wider plan search. Select one change and use **Run with these changes** to check qualification. Use **Explore intervention frontier** to inspect tested outcomes, exclusions, and evidence. A review-only draft remains available from the brief.
 6. From a qualifying brief, draft a plan and approve it in the demo. Approval writes a SQLite audit entry with the modeled baseline and evidence. **Advanced settings** offers Deep search and custom conditions. **Preview higher demand and fewer staff** tests one case with +20% demand and two staff unavailable.
 

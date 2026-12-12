@@ -154,15 +154,21 @@ class Run:
     weekly_pending: tuple[int, ...] = ()
 
 
-def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
+def simulate(snapshot: Snapshot, scenario: Future, plan: Plan, *, delay_weeks: int = 0) -> Run:
+    if not 0 <= delay_weeks * 7 < scenario.horizon:
+        raise ValueError("Choose a delay inside the evaluation horizon.")
+    start_day = delay_weeks * 7
     tickets = snapshot.pending + scenario.arrivals
     intake_multiplier = plan.intake_multiplier
     recovery_probability = plan.recovery_probability
     releases = []
     for ticket in tickets:
         release = max(0, ticket.eligible)
-        if plan.expedite_intake and ticket.admin_days:
+        # A delayed intake change applies only to work still in intake at activation.
+        if plan.expedite_intake and ticket.admin_days and release - BOOKING_LEAD_DAYS >= start_day:
             release -= ticket.admin_days - max(1, math.ceil(ticket.admin_days * intake_multiplier))
+            if delay_weeks:
+                release = max(start_day + BOOKING_LEAD_DAYS, release)
         releases.append((release, ticket.id, ticket))
     heapq.heapify(releases)
     queue = []
@@ -170,8 +176,8 @@ def simulate(snapshot: Snapshot, scenario: Future, plan: Plan) -> Run:
     attended: dict[int, int] = {}
     booked_slots = 0
     staffed_slots = 0
-    recovery_active = 7 if plan.recover_slots else scenario.horizon
-    temp_active = 7 * plan.staffing_lead_weeks if plan.temporary_staff else scenario.horizon
+    recovery_active = start_day + 7 if plan.recover_slots else scenario.horizon
+    temp_active = start_day + 7 * plan.staffing_lead_weeks if plan.temporary_staff else scenario.horizon
     blocked_day = {}
     for ticket in tickets:
         draw = uniform(scenario.seed, ticket.id, 0, 2)

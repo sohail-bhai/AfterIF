@@ -341,7 +341,7 @@ tr:last-child td, tr:last-child th { border-bottom: 0; }
 .rail.fail { background: var(--copper-soft); border-block-start-color: var(--copper); }
 .rail.not_assessed { background: var(--canvas); }
 .capacity-context { margin-bottom: 10px; }
-.tail-comparison { display: grid; gap: 8px; margin: 0 0 16px; }
+.tail-comparison { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 0 0 16px; }
 .tail-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .tail-heading label { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 11px; }
 .tail-heading select { min-height: 31px; max-width: min(380px, 72vw); padding: 4px 7px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); }

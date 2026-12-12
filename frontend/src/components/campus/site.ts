@@ -488,6 +488,7 @@ type PaintOptions = {
   inspection?: InspectionFrame
   previewPair?: boolean
   previewProgress?: number
+  connection?: number
   exploring?: boolean
 }
 
@@ -562,7 +563,7 @@ export function campusThumbnail(plan?: Plan, snapshot?: CampusSnapshot, framing?
 export function campusPainter(ctx: CanvasRenderingContext2D, departments: Department[]) {
   const terrain = terrainTile ??= makeTile(base)
   const structures = buildingTile()
-  return ({ width, height, cursor, run, mobileWorld, inspection, previewPair, previewProgress, exploring }: PaintOptions) => {
+  return ({ width, height, cursor, run, mobileWorld, inspection, previewPair, previewProgress, exploring, connection }: PaintOptions) => {
     ctx.clearRect(0, 0, width, height)
     const { act, fraction } = cursor
     if (exploring) return
@@ -709,6 +710,27 @@ export function campusPainter(ctx: CanvasRenderingContext2D, departments: Depart
           ctx.globalAlpha = opacity * arrival
           appointmentBays(ctx, slots / run.maximumSlots, unused / run.maximumSlots, operations)
           ctx.globalAlpha = opacity
+        }
+      }
+      if (connection !== undefined) {
+        const hub = project(285, 246, 80)
+        for (const [i, b] of BUILDINGS.entries()) {
+          const start = project(b.x + b.w / 2, b.y + b.d / 2, b.h + (b.roof === 'tower' ? 48 : 22))
+          const progress = clamp((connection - i * .026) / .64)
+          const active = progress > 0
+          const point = (t: number): Point => [lerp(start[0], hub[0], t), lerp(start[1], hub[1], t) - Math.sin(t * Math.PI) * 36]
+          if (active) {
+            const path = Array.from({length: 25}, (_, index) => point(index / 24 * ease(progress * 2)))
+            line(ctx, path, '#253c85', 5)
+            line(ctx, path, '#9acfff', 2.5)
+            if (progress < 1) dot(ctx, point(ease(progress)), 5.5, '#fff')
+          }
+          dot(ctx, start, 10, active ? '#244ddc' : '#344153')
+          dot(ctx, start, 5, active ? '#c5eaff' : '#fff')
+        }
+        if (connection > .4) {
+          dot(ctx, hub, 14, '#2148ce')
+          dot(ctx, hub, 8, '#fff')
         }
       }
       if (run || !previewPair) {

@@ -103,6 +103,48 @@ export type Answer = {
   referenced_simulation_id?: string | null
   tool_trace: ToolStep[]
 }
+export type Signal = {
+  id: string
+  title: string
+  scope_label: string
+  summary: string
+  consequence: string
+  limitation: string
+  action: string
+  question: string
+  rule: string
+  measures: { label: string; previous: number; current: number; unit: string }[]
+  evidence_ids: string[]
+  context: Context
+  related: string[]
+}
+export type SignalWeek = { end: string; referrals: number; attended: number; pending: number; slots: number; ready: number }
+export type Briefing = {
+  version: string
+  content_hash: string
+  as_of: string
+  period: Period | null
+  previous: Period | null
+  history: SignalWeek[]
+  signals: Signal[]
+  related: Signal[]
+  evidence: Evidence[]
+  outlook: { demand: number[]; pending: number[]; error: number; watch: number; crossing: string | null; evidence_ids: string[] } | null
+  note: string
+}
+export type DemoValidation = {
+  version: string
+  tables: string[]
+  weeks: number
+  referrals: number
+  appointments: number
+  slots: number
+  missing_processing: number
+  incomplete_paths: number
+  sources: { department: string; schema_id: number; system: string; count: number; mapped: boolean }[]
+  receipt: Evidence
+}
+
 export type Exchange = { question: string; answer: Answer }
 export type Conversation = { id: string; context: Context; exchanges: Exchange[] }
 
@@ -169,6 +211,24 @@ export type PlanResult = {
   evidence_ids: string[]
   added_weekly_slots?: number | null
 }
+export type ComparisonRow = {
+  label: string
+  outcome: Outcome
+  pending: number[]
+  attainment: number
+  qualified: boolean | null
+  failed: string[]
+  cost: number
+  active_weeks: number
+}
+
+export type WindowResult = {
+  timing: ComparisonRow[]
+  demand: ComparisonRow[]
+  samples: number
+  evidence: Evidence
+}
+
 export type Simulation = {
   id: string
   target: Goal

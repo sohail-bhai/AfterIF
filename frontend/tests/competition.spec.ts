@@ -1,3 +1,4 @@
+import { openWorkspace } from './openWorkspace'
 import { join } from 'node:path'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
@@ -9,7 +10,7 @@ async function capture(page: Page, name: string, element?: Locator) {
 
 test('the campus walkthrough uses real evidence, eight playback stages, and a local approval', async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 1080 })
-  await page.goto('/')
+  await openWorkspace(page)
   await expect(page.getByRole('region', { name: 'Competition challenge scenario' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Improve access to student wellbeing support' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'How many slots go unused?' })).toBeVisible()
@@ -159,6 +160,8 @@ test('the campus walkthrough uses real evidence, eight playback stages, and a lo
   await expect(page.getByRole('checkbox', { name: /Use offline analyst/ })).toBeChecked()
   await capture(page, '15-demo-controls')
   await page.getByRole('button', { name: 'Reset demo', exact: true }).click()
+  await page.getByRole('heading', { name: 'Signals', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Workspace', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Why are first appointments taking so long?' })).toBeVisible()
   await page.getByRole('button', { name: 'Decisions', exact: true }).click()
   await expect(page.getByText('Draft an intervention from a Parallel Futures comparison to start a review.')).toBeVisible()
@@ -167,7 +170,7 @@ test('the campus walkthrough uses real evidence, eight playback stages, and a lo
 test('reduced-motion playback stays readable on a narrow screen and supports manual replay', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Why are first appointments taking so long?' }).click()
   await page.getByRole('button', { name: 'Set a service goal' }).click()
   const advanced = page.getByText('Advanced settings', { exact: true })
@@ -235,7 +238,7 @@ test('reduced-motion playback stays readable on a narrow screen and supports man
 
 test('pausing preserves the canvas and the decision opens from the selected world', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
   await page.getByRole('button', { name: 'Test plans' }).click()
   const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })
@@ -275,7 +278,7 @@ test('pausing preserves the canvas and the decision opens from the selected worl
 
 test('the classic fallback reuses the completed model and its opening comparison', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/?lab=classic')
+  await openWorkspace(page, '/?lab=classic')
   await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
   await page.getByRole('button', { name: 'Test plans' }).click()
   const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })

@@ -429,6 +429,13 @@ def offline_tools(message: str, plan: planner.Plan, memory: list[SavedQuery],
     ]
     if has_simulation and re.search(r"\b(why.*recommend|explain.*(?:plan|recommend|intervention)|what evidence|which checks|why.*fail|why.*rank)\b", text):
         return [("inspect_comparison", {}), *(([("measure", {"metric": "quality"})]) if "evidence" in text else [])]
+    if re.search(r"\b(when did|since when|when was).*(begin|start|emerge|first|change)", text):
+        return [("measure", {"metric": "referrals", "group_by": "week"}),
+                ("measure", {"metric": "backlog", "group_by": "week"})]
+    if re.search(r"\b(getting worse|deteriorating|improving)\b", text):
+        return [("compare_periods", {"metrics": wanted[:4] or ["referrals", "throughput", "backlog", "first_wait"]})]
+    if re.search(r"\b(what can we do|act earlier|prevent .*wait)", text):
+        return [("investigate_access", {}), ("measure", {"metric": "cancellations"})]
     if plan.repeat and memory:
         return [(item.tool, {key: value for key, value in item.arguments.items() if key != "filters"})
                 for item in memory[:6]]

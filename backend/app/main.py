@@ -14,6 +14,8 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .analytics import Analytics, MIN_SAMPLE, week_scope
 from .config import APP_VERSION, ROOT, Settings, load_settings
+from .connection import Connection, validate_demo
+from .signals import Briefing, discover
 from .data.repository import Repository
 from .investigation import Progress, answer_question
 from .schemas import (
@@ -117,9 +119,34 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 "supported_questions": SUGGESTIONS, "workspace": "Alderbridge University",
                 "service_scope": "Routine first appointments", "intervention_catalogue": ACTIONS}
 
+    @app.get("/api/demo/validation", response_model=Connection)
+    def validation(request: Request):
+        repo = repository(request)
+        try:
+            report = validate_demo(repo)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+        repo.save("evidence", report.receipt.id, request.state.owner, report.receipt)
+        return report
+
+    @app.get("/api/signals", response_model=Briefing)
+    def signals(request: Request, as_of: date | None = None):
+        repo = repository(request)
+        try:
+            if as_of is None or as_of == repo.dataset.as_of:
+                validate_demo(repo)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc))
+        try:
+            result = discover(repo, as_of or repo.dataset.as_of)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+        repo.save_batch("evidence", request.state.owner, ((item.id, item) for item in result.evidence))
+        return result
+
     @app.get("/api/overview", response_model=Overview)
     def overview(request: Request, start: date | None = Query(default=None, alias="from"),
-                 end: date | None = Query(default=None, alias="to"), department_id: Key | None = None,
+                 end: date | None = Query(default=None, alias="to"), department_id: list[Key] | None = Query(default=None, max_length=12),
                  weeks: int = Query(default=8, ge=1, le=24)):
         repo = repository(request)
         try:
@@ -127,7 +154,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if start:
                 scope.period = Period(start=start, end=scope.period.end)
             if department_id:
-                scope.department_ids = [department_id]
+                scope.department_ids = list(dict.fromkeys(department_id))
             result = Analytics(repo, scope).overview()
         except ValueError:
             raise HTTPException(422, "Choose a valid department and dates within the published history.")
@@ -156,6 +183,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def chat(request: Request, payload: ChatRequest):
         repo = repository(request)
         owner = request.state.owner
+        signal = None
+        if payload.signal_id:
+            if payload.conversation_id or payload.simulation_result_id or payload.context_patch:
+                raise HTTPException(422, "Start a signal investigation with its original scope.")
+            briefing = discover(repo, repo.dataset.as_of)
+            signal = next((s for s in briefing.signals + briefing.related if s.id == payload.signal_id), None)
+            if not signal or signal.question != payload.message:
+                raise HTTPException(409, "This finding changed. Refresh Signals to start again.")
         with conversation_locks[hash(payload.conversation_id or owner) % len(conversation_locks)]:
             if payload.conversation_id:
                 stored = repo.get("conversation", payload.conversation_id, owner)
@@ -163,7 +198,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     raise HTTPException(404, "This conversation is unavailable in the current workspace.")
                 log = Conversation.model_validate(stored)
             else:
-                ctx = Context(scope=week_scope(repo.dataset.as_of), baseline_version=repo.dataset.version)
+                ctx = signal.context if signal else Context(scope=week_scope(repo.dataset.as_of), baseline_version=repo.dataset.version)
                 log = Conversation(id=f"co-{uuid4().hex}", context=ctx)
 
             simulation_id = payload.simulation_result_id or log.simulation_result_id
@@ -178,6 +213,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             result = answer_question(
                 repo, settings, log, payload, owner, progress, f"msg-{uuid4().hex}", SUGGESTIONS, selected,
             )
+            if signal and result.status == "ok":
+                result.summary = signal.summary
+                result.summary_evidence_ids = signal.evidence_ids
+                result.evidence.extend(e for e in briefing.evidence if e.id in signal.evidence_ids)
+                result.limitations.append(signal.limitation)
             log.exchanges = [*log.exchanges[-23:], Exchange(question=payload.message, answer=result)]
             repo.save_batch("evidence", owner, ((item.id, item) for item in result.evidence))
             repo.save("conversation", log.id, owner, log)

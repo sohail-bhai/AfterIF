@@ -10,16 +10,17 @@ type DrawProps = {
   playing?: boolean
   mobileWorld?: number | null
   inspection?: InspectionFrame
+  connection?: number
   previewPair?: boolean
   previewEntrance?: boolean
   exploring?: boolean
   onFrame?: (time: number) => void
 }
 
-export function CampusDrawing({ departments, run, time, playing, mobileWorld = null, inspection, previewPair, previewEntrance, exploring, onFrame }: DrawProps) {
+export function CampusDrawing({ departments, run, time, playing, mobileWorld = null, inspection, previewPair, previewEntrance, exploring, connection, onFrame }: DrawProps) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const draw = useRef<(() => void) | null>(null)
-  const layout = useRef({ run, mobileWorld, inspection, previewPair, previewEntrance, exploring })
+  const layout = useRef({ run, mobileWorld, inspection, previewPair, previewEntrance, exploring, connection })
 
   useLayoutEffect(() => {
     const node = canvas.current!
@@ -52,7 +53,7 @@ export function CampusDrawing({ departments, run, time, playing, mobileWorld = n
 
   useLayoutEffect(() => {
     const wasExploring = layout.current.exploring
-    layout.current = { run, mobileWorld, inspection, previewPair, previewEntrance, exploring }
+    layout.current = { run, mobileWorld, inspection, previewPair, previewEntrance, exploring, connection }
     if (!playing || wasExploring !== exploring) draw.current?.()
   })
 

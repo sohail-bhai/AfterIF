@@ -9,6 +9,7 @@ from .compare import TimeBudgetReached, compare, prepare, store_result
 from .contracts import Decision, DecisionRequest, JobRequest, JobStatus, PreviewRequest, RescueOptions, SimulationResult
 from .jobs import Busy
 from .rescue import rescue_options
+from .window import Window, intervention_window
 
 
 router = APIRouter(prefix="/api")
@@ -78,6 +79,17 @@ def rescue(request: Request, id: Key, reference_id: Key | None = None):
         return rescue_options(result, reference)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
+
+
+@router.get("/simulations/results/{id}/window", response_model=Window)
+def window(request: Request, id: Key, plan_id: Key):
+    repo = request.app.state.repository
+    try:
+        analysis = intervention_window(repo, get_result(request, id), plan_id)
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+    repo.save("evidence", analysis.evidence.id, request.state.owner, analysis.evidence)
+    return analysis
 
 
 @router.get("/decisions", response_model=list[Decision])

@@ -1,3 +1,4 @@
+import { openWorkspace } from './openWorkspace'
 import { expect, test } from '@playwright/test'
 
 test('reports use the selected scope and print the report without navigation', async ({ page }) => {
@@ -5,7 +6,7 @@ test('reports use the selected scope and print the report without navigation', a
   await page.addInitScript(() => {
     window.print = () => { document.documentElement.dataset.reportPrintRequested = 'true' }
   })
-  await page.goto('/')
+  await openWorkspace(page)
   await page.getByRole('button', { name: 'Reports', exact: true }).click()
   const report = page.getByRole('article', { name: 'Wellbeing service report' })
   await expect(report.getByText('Synthetic observed data')).toBeVisible()

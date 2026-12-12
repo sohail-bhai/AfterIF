@@ -271,7 +271,18 @@ def department_measure(analysis: Analytics, args: Measure) -> Report:
 
 def weekly_measure(analysis: Analytics, args: Measure, context: Context) -> Report:
     if args.metric == "referrals":
-        return analyze("referrals", analysis, context, "")
+        report = analyze("referrals", analysis, context, "")
+        weekly = next(item for item in analysis.evidence if item.metric_id == "weekly_activity")
+        rows = weekly.value
+        # Only identify a run in complete weeks with publishable counts on both sides.
+        full_weeks = ((analysis.period.end - analysis.period.start).days + 1) // 7
+        above = [r["referrals"] is not None and r["attended"] is not None and r["referrals"] > r["attended"]
+                 for r in rows[:full_weeks]]
+        start = next((i for i in range(full_weeks - 2) if all(above[i:i + 3])), None)
+        if start is not None:
+            report.findings.append(finding(weekly, f"The first run of three weeks with more referrals than visits "
+                                           f"in this window began {rows[start]['from']}. It may have begun earlier."))
+        return report
     label, unit, key, _ = METRICS[args.metric]
     start = analysis.period.start
     rows = []

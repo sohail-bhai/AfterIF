@@ -10,9 +10,9 @@ Intervention Window rows include label, full-horizon outcome, weekly pending (in
 
 ## One selected solution or the whole catalogue
 
-GET /api/simulations/catalogue returns the standard catalogue for a horizon. The browser uses it to name the exact plan, intensity and modeled cost before a run, so a displayed estimate cannot drift from the plan that is tested. Under deep search the catalogue adds start-time variants. A focus selects the earliest supported start among the variants with matching flags, and the result keeps that plan ID.
+GET /api/simulations/catalogue returns the standard catalogue for a horizon. The browser uses it to name the exact plan, intensity and modeled cost before a run, so a displayed estimate cannot drift from the plan that is tested. Under deep search the catalogue adds intensity and start-time variants. A focus selects the earliest supported start among the variants with the matching intensity, and the result keeps that plan ID. Recovery levels are 25%, 50% and 75%; intake reductions are 20%, 45% and 55%.
 
-A preview or job request may include an optional `focus` object with `temporary_staff`, `expedite_intake` and `recover_slots`. The server then evaluates the paired baseline and only the catalogue plan with that exact intervention. `SimulationResult.focus_plan_id` names the plan that was chosen, so the browser never has to infer which plan belongs to a selected solution. If the focus plan fails the static cost, staffing or lead-time checks, it appears in `rejected` with reasons and `candidates` stays empty. A focus object that matches no catalogue plan returns 422. Without `focus`, the request keeps the existing broad candidate search and `focus_plan_id` is null.
+A preview or job request may include an optional `focus` object with `temporary_staff`, `expedite_intake` and `recover_slots`, plus optional `recovery_pct`, `intake_reduction_pct` and `plan_id`. The percentages name the exact intensity the screen offered; when they are set, a deep search cannot select another level with the same flags. `plan_id` selects one exact catalogue plan and returns 422 if that plan is not in the current catalogue. The server then evaluates the paired baseline and only the catalogue plan with that exact intervention. `SimulationResult.focus_plan_id` names the plan that was chosen, so the browser never has to infer which plan belongs to a selected solution. If the focus plan fails the static cost, staffing or lead-time checks, it appears in `rejected` with reasons and `candidates` stays empty. A focus object that matches no catalogue plan returns 422. Without `focus`, the request keeps the existing broad candidate search and `focus_plan_id` is null.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -34,7 +34,7 @@ A preview or job request may include an optional `focus` object with `temporary_
 | POST /api/simulations/jobs/{id}/cancel | Cooperative cancellation. Send an empty JSON object |
 | GET /api/simulations/results/{id} | Baseline, matching case outcomes and weekly queues, ranked options, exclusions, proofs and run counts |
 | GET /api/simulations/results/{id}/rescue | Evidence-backed changes for a completed parallel run with zero qualifiers. Optionally accepts reference_id for an earlier result in the same workspace |
-| GET, POST /api/decisions | List local decisions or save a draft from a tested plan. The request accepts optional `constraints`; a revised budget or staffing rule that excludes the plan returns 422, and an unfinished comparison returns 409 |
+| GET, POST /api/decisions | List local decisions or save a draft from a tested plan. The request accepts optional `constraints`; a revised budget or staffing rule that excludes the plan returns 422. An unfinished comparison, or a result from an earlier dataset, returns 409. Approval also refuses a decision whose dataset is no longer current. A null `budget_inr` means no cap; the model does not apply an illustrative limit |
 | GET /api/decisions/{id} | An immutable plan snapshot and its current audit state |
 | POST /api/decisions/{id}/approve | Approve an eligible local draft idempotently. Send an empty JSON object |
 
@@ -61,7 +61,7 @@ New Parallel Futures results also include a synthetic observed first-wait receip
   "scenario_set": [{"name": "normal"}, {"name": "high_demand"}],
   "samples_per_plan": 4,
   "seed": 74,
-  "focus": {"temporary_staff": 0, "expedite_intake": false, "recover_slots": true}
+  "focus": {"temporary_staff": 0, "expedite_intake": false, "recover_slots": true, "recovery_pct": 50}
 }
 ~~~
 

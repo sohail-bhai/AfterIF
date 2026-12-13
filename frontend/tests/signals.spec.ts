@@ -99,7 +99,7 @@ test('the preventive goal is editable and timing uses the selected comparison', 
   const request = (await job).postDataJSON()
   expect(request.scope).toEqual(lead.context.scope)
   expect(request.target.value).toBe(21)
-  expect(request.focus).toEqual({temporary_staff: 4, expedite_intake: false, recover_slots: true})
+  expect(request.focus).toEqual({temporary_staff: 4, expedite_intake: false, recover_slots: true, recovery_pct: 50})
   const outcome = page.locator('.solution-outcome')
   await expect(outcome).toBeVisible({timeout: 30000})
   await expect(outcome.locator('.outcome-tested')).toContainText('4 temporary staff + Reuse cancelled appointments')

@@ -24,13 +24,16 @@ def test_expanded_catalogue_distinguishes_intensity_timing_and_cost():
 
 def test_bounded_search_counts_and_conserved_paired_trajectories(tmp_path):
     repository = Repository(tmp_path / "search.sqlite3")
-    tight = prepare(repository, request_for(repository, search_depth="deep", samples_per_plan=16))
+    tight = prepare(repository, request_for(
+        repository, search_depth="deep", samples_per_plan=16, constraints=Constraints(budget_inr=200_000),
+    ))
     assert tight.planned_runs <= MAX_PLANNED_RUNS
     assert tight.untested > 0
     assert tight.rejected
     assert len(tight.plans) + len(tight.rejected) + tight.untested + 1 == 144
     limited = prepare(repository, request_for(
         repository, search_depth="deep", samples_per_plan=2, max_candidates=23, scenario_set=[Scenario()],
+        constraints=Constraints(budget_inr=200_000),
     ))
     assert limited.planned_runs == 51
     output = compare(repository, limited)

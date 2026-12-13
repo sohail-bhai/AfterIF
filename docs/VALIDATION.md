@@ -1,5 +1,19 @@
 # Validation · 13 December 2026
 
+## Final journey stabilization
+
+Worked on `feat/journey-audit` from `a807ff9`. Corrected and checked:
+
+1. **Earlier tests keep their own context.** The trail no longer restores a result into the active screen. `Reopen` opens a read-only earlier-test panel with the recorded finding, solution, goal, budget, staffing rule, counsellor count, conditions, department scope, start week, horizon, dataset, model, result ID and verdict. Drafting and approval are not offered there.
+2. **Every submitted test enters the trail automatically** when it finishes, including broad and challenged runs. Entries are deduplicated by result ID. Switching solutions, changing settings, visiting another page or refreshing no longer removes a completed test. Quick previews are not added because they are not decision runs.
+3. **The tested intensity matches the advertised one.** `PlanFocus` now accepts `recovery_pct`, `intake_reduction_pct` and an exact `plan_id`. The browser sends 50% recovery or 45% intake with a focused request, so a deep search cannot select another level with the same flags. New backend tests cover exact intensity, exact plan ID and the expanded levels (25/50/75 and 20/45/55). A browser test runs a focused deep search and checks the tested plan says 50%.
+4. **Inputs and budget.** Empty budget now means no cap on the backend, not an illustrative ₹200,000 limit. The budget-cut action uses the exact 75% and is hidden when the cap is empty or zero. Goal, horizon, budget, seed and sample inputs are checked with specific messages before a run.
+5. **Approval context.** The draft request sends the tested constraints. The server refuses a draft or approval when the result or decision used an earlier dataset. The decision record shows its dataset and model. Incomplete or ineligible plans still cannot be approved.
+6. **Challenges keep the original result.** A challenged run no longer clears the result on screen; the revised result replaces it only when it arrives.
+7. The decision trail shows the solution name, measured goal, modeled cost, verdict and a warning when a test used a different goal, horizon, scope, budget or condition set.
+
+Checks: 53 backend tests, TypeScript, the production build and all 43 Edge browser tests passed. The new browser tests cover the reopened cancellation test after a staffing test, navigation away and back, the deep focused intensity, automatic trail entry and refresh. The screenshots at 1440 × 900, 1366 × 768 and 390 px were not recaptured after these changes.
+
 ## Journey persistence and shared planning panel
 
 Worked on `feat/journey-audit` from `66a5841`. The planning screen now keeps two records in the browser tab: `afterif-planning-entry` holds the selected problem, solution, comparison mode and whether the planning screen was open; `afterif-planning-plan` holds the goal measure, goal value, horizon, planning budget, staffing rule and level, tested conditions, the decision trail and the last result.

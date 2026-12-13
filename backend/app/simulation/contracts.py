@@ -21,11 +21,18 @@ SCENARIO_NAMES = {
 
 
 class PlanFocus(Contract):
-    """One operational solution the leader selected before testing."""
+    """One operational solution the leader selected before testing.
+
+    The intensity fields name the exact catalogue variant that the screen offered. Without them a
+    deep search could select a different recovery or intake level that carries the same flags.
+    """
 
     temporary_staff: int = Field(default=0, ge=0, le=4)
     expedite_intake: bool = False
     recover_slots: bool = False
+    intake_reduction_pct: int | None = Field(default=None, ge=0, le=100)
+    recovery_pct: int | None = Field(default=None, ge=0, le=100)
+    plan_id: Key | None = None
 
     @model_validator(mode="after")
     def selects_an_intervention(self):

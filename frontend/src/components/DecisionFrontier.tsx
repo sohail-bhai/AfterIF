@@ -33,7 +33,8 @@ type Entry = { plan: Plan; status: Mark; value: number | null; tested?: PlanResu
 export const MAX_BUDGET_INR = 10_000_000
 
 export function effectiveBudget(result: Simulation) {
-  return result.planning_context ? result.planning_context.constraints.budget_inr ?? 200_000 : null
+  // An empty budget means no cap. Do not invent an illustrative limit for the chart or the challenge.
+  return result.planning_context ? result.planning_context.constraints.budget_inr : null
 }
 
 function axis(maximum: number) {

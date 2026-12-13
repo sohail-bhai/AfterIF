@@ -28,7 +28,7 @@ test('a selected solution opens its own step-by-step test and reports only that 
   const job = page.waitForRequest('**/api/simulations/jobs')
   await button(page, 'See how much this could help').click()
   const request = (await job).postDataJSON()
-  expect(request.focus).toEqual({ temporary_staff: 0, expedite_intake: false, recover_slots: true })
+  expect(request.focus).toEqual({ temporary_staff: 0, expedite_intake: false, recover_slots: true, recovery_pct: 50 })
 
   const outcome = page.locator('.solution-outcome')
   await expect(outcome).toBeVisible({ timeout: 30000 })
@@ -155,6 +155,82 @@ async function exploreReuse(page: Page) {
   await expect(page.getByRole('heading', { name: 'Make cancelled appointments useful again.' })).toBeVisible()
 }
 
+// P0: a deep search must test the recovery intensity the screen offered, not another level.
+test('a deep focused test keeps the advertised recovery intensity', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await exploreReuse(page)
+  await page.getByText('Advanced settings', { exact: true }).click()
+  await page.getByLabel('Search depth').selectOption('deep')
+  const job = page.waitForRequest('**/api/simulations/jobs')
+  await button(page, 'See how much this could help').click()
+  expect((await job).postDataJSON().focus).toMatchObject({ recover_slots: true, recovery_pct: 50 })
+  const outcome = page.locator('.solution-outcome')
+  await expect(outcome).toBeVisible({ timeout: 40000 })
+  await expect(outcome.locator('.outcome-tested')).toContainText('Recover 50%')
+  await expect(outcome.locator('.outcome-tested')).not.toContainText(/Recover (25|75)%/)
+})
+
+// P0: an earlier test opens with its own solution, settings and figures, never under another heading.
+test('reopening an earlier test keeps its own solution, settings and result', async ({ page }) => {
+  test.setTimeout(150_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await exploreReuse(page)
+  await button(page, 'See how much this could help').click()
+  const outcome = page.locator('.solution-outcome')
+  await expect(outcome).toBeVisible({ timeout: 30000 })
+  await expect(outcome).toContainText('Insufficient improvement')
+
+  await outcome.getByRole('button', { name: 'Compare with temporary staffing' }).click()
+  await expect(page.getByRole('heading', { name: 'Bring in appointment capacity while the backlog clears.' })).toBeVisible()
+  const allowStaff = page.getByRole('button', { name: 'Allow temporary staffing to test this solution' })
+  if (await allowStaff.count()) await allowStaff.click()
+  await button(page, 'See how much this could help').click()
+  await expect(page.locator('.solution-outcome')).toBeVisible({ timeout: 30000 })
+  await expect(page.locator('.solution-outcome')).toContainText('temporary staff')
+
+  const trail = page.getByRole('region', { name: 'Decision trail' })
+  await expect(trail.locator('li')).toHaveCount(2)
+  await trail.locator('li').filter({ hasText: 'Reuse cancelled appointments' }).getByRole('button', { name: 'Reopen' }).click()
+
+  const earlier = page.getByRole('region', { name: 'Earlier test result' })
+  await expect(earlier.getByRole('heading', { name: 'Reuse cancelled appointments', exact: true })).toBeVisible()
+  await expect(earlier).toContainText('Insufficient improvement')
+  await expect(earlier).toContainText('Reduce the typical completed first-appointment wait to 20 days within 8 weeks')
+  await expect(earlier).toContainText('Temporary counsellors')
+  await expect(earlier).toContainText('Normal conditions · Demand +20%')
+  await earlier.getByRole('button', { name: 'Recorded evidence' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Evidence receipts' })
+  await expect(drawer).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await earlier.getByRole('button', { name: 'Back to the current test' }).click()
+  await expect(earlier).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Bring in appointment capacity while the backlog clears.' })).toBeVisible()
+  await expect(page.locator('.solution-outcome')).toContainText('temporary staff')
+
+  await trail.locator('li').filter({ hasText: 'Add temporary counsellors' }).getByRole('button', { name: 'Reopen' }).click()
+  await expect(page.getByRole('region', { name: 'Earlier test result' })
+    .getByRole('heading', { name: 'Add temporary counsellors', exact: true })).toBeVisible()
+})
+
+test('leaving the planning screen and returning keeps the selected test', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await exploreReuse(page)
+  await button(page, 'See how much this could help').click()
+  const outcome = page.locator('.solution-outcome')
+  await expect(outcome).toBeVisible({ timeout: 30000 })
+
+  await page.getByRole('button', { name: 'Understand · Workspace', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Make cancelled appointments useful again.' })).toBeVisible()
+  await expect(page.locator('.solution-outcome')).toContainText('Reuse cancelled appointments')
+  await expect(page.getByRole('region', { name: 'Decision trail' })).toContainText('Reuse cancelled appointments')
+})
+
 // Persistence: a refresh keeps the problem, solution, goal and budget in this tab.
 test('a refresh restores the selected problem, solution, goal and budget', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -207,7 +283,10 @@ test('a refresh restores the comparison mode and the decision trail', async ({ p
   await expect(page.getByRole('heading', { name: 'What would you like AFTERIF to achieve?' })).toBeVisible()
   await button(page, 'Explore possible futures').click()
   await expect(page.locator('.decision-brief')).toBeVisible({ timeout: 45000 })
-  await expect(page.getByRole('region', { name: 'Decision trail' })).toContainText('Reuse cancelled appointments')
+  // The earlier test entered the trail when it finished, before the broad run started.
+  const trail = page.getByRole('region', { name: 'Decision trail' })
+  await expect(trail).toContainText('Reuse cancelled appointments')
+  await expect(trail).toContainText('Current test')
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'What would you like AFTERIF to achieve?' })).toBeVisible({ timeout: 15000 })

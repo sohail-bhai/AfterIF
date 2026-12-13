@@ -192,8 +192,13 @@ export const STAFF_LEVELS = [1, 2, 3, 4] as const
 export function focusFor(key: SolutionKey, staff: number): PlanFocus | undefined {
   const focus = CATALOGUE[key].focus
   if (!focus) return undefined
-  if (!CATALOGUE[key].staff) return focus
-  return { ...focus, temporary_staff: Math.min(4, Math.max(1, Math.round(staff) || 1)) }
+  const exact: PlanFocus = { ...focus }
+  // The screen advertises the standard catalogue intensity. Name it so a deep search cannot test
+  // a different recovery or intake level that carries the same flags.
+  if (focus.expedite_intake) exact.intake_reduction_pct = 45
+  if (focus.recover_slots) exact.recovery_pct = 50
+  if (!CATALOGUE[key].staff) return exact
+  return { ...exact, temporary_staff: Math.min(4, Math.max(1, Math.round(staff) || 1)) }
 }
 
 export function planFor(key: SolutionKey, staff: number, plans: Plan[]): Plan | undefined {

@@ -30,6 +30,8 @@ export function DraftDrawer({ result, plan, onClose, onSaved }: {
         method: 'POST',
         body: JSON.stringify({
           result_id: result.id, plan_id: plan.plan.id, owner_role: owner.trim(), review_date: review, rationale,
+          // Send the limits this result was tested under so the server can check the draft against them.
+          constraints: result.planning_context?.constraints ?? undefined,
         }),
       })
       onSaved(entry.id)
@@ -138,6 +140,7 @@ export function Decisions({ onThread, highlight, onEvidence, onPlanning }: { onT
           <div><dt>Responsible role</dt><dd>{entry.request.owner_role}</dd></div>
           <div><dt>Review date</dt><dd>{printDate(entry.request.review_date, true)}</dd></div>
           <div><dt>Modeled cost</dt><dd>{rupees.format(entry.plan.plan.modeled_cost_inr)}</dd></div>
+          <div><dt>Dataset and model</dt><dd>{entry.dataset_version} · {entry.model_version}</dd></div>
           <div><dt>Still waiting at the end of the simulation</dt><dd>{number.format(entry.baseline.pending)} without action → {number.format(entry.plan.outcome.pending)} with the plan</dd></div>
         </dl>
         {entry.request.rationale && <p className="decision-rationale">{entry.request.rationale}</p>}

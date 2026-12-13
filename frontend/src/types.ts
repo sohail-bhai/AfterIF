@@ -160,7 +160,15 @@ export type Plan = {
   recovery_pct?: number | null
   staffing_lead_weeks?: number
 }
-export type PlanFocus = { temporary_staff: number; expedite_intake: boolean; recover_slots: boolean }
+export type PlanFocus = {
+  temporary_staff: number
+  expedite_intake: boolean
+  recover_slots: boolean
+  /** The exact catalogue intensity the screen offered. Without it a deep search may test another level. */
+  intake_reduction_pct?: number | null
+  recovery_pct?: number | null
+  plan_id?: string | null
+}
 export type QueuePoint = { week: number; pending: number; p10: number | null; p90: number | null }
 export type Outcome = {
   arrivals: number

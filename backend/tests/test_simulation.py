@@ -131,6 +131,53 @@ def test_deep_selected_solution_uses_the_earliest_start_variant(tmp_path):
     assert result.candidates[0].plan == chosen
 
 
+def test_deep_selected_solution_keeps_the_offered_intensity(tmp_path):
+    repo = Repository(tmp_path / "focus-intensity.sqlite3")
+    shared = dict(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),
+                  baseline_version=repo.dataset.version,
+                  constraints=Constraints(budget_inr=200_000, hiring_policy="no_permanent"), samples_per_plan=2,
+                  search_depth="deep")
+    expanded = catalogue(8, expanded=True)
+    assert {plan.recovery_pct for plan in expanded if plan.recover_slots} == {25, 50, 75}
+    assert {plan.intake_reduction_pct for plan in expanded if plan.expedite_intake} == {20, 45, 55}
+
+    recovery = prepare(repo, JobRequest(**shared, focus=PlanFocus(recover_slots=True, recovery_pct=50)))
+    chosen = next(plan for plan in expanded if plan.id == recovery.focus_id)
+    assert (chosen.recovery_pct, chosen.temporary_staff, chosen.expedite_intake) == (50, 0, False)
+
+    intake = prepare(repo, JobRequest(**shared, focus=PlanFocus(expedite_intake=True, intake_reduction_pct=45)))
+    chosen = next(plan for plan in expanded if plan.id == intake.focus_id)
+    assert (chosen.intake_reduction_pct, chosen.recover_slots) == (45, False)
+
+
+def test_selected_catalogue_plan_id_is_exact(tmp_path):
+    repo = Repository(tmp_path / "focus-plan-id.sqlite3")
+    expanded = catalogue(8, expanded=True)
+    chosen = next(plan for plan in expanded if plan.temporary_staff == 2 and plan.intake_reduction_pct == 20
+                  and not plan.recover_slots and plan.staffing_lead_weeks == 2)
+    request = JobRequest(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),
+                         baseline_version=repo.dataset.version, samples_per_plan=2, search_depth="deep",
+                         constraints=Constraints(budget_inr=200_000, hiring_policy="no_permanent"),
+                         focus=PlanFocus(plan_id=chosen.id, temporary_staff=2, expedite_intake=True,
+                                         intake_reduction_pct=20))
+    work = prepare(repo, request)
+    assert work.focus_id == chosen.id
+    assert [plan.id for plan in work.plans] == [chosen.id]
+
+
+def test_no_budget_cap_keeps_expensive_plans(tmp_path):
+    repo = Repository(tmp_path / "no-cap.sqlite3")
+    shared = dict(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),
+                  baseline_version=repo.dataset.version, constraints=Constraints(hiring_policy="no_permanent"))
+    unlimited = prepare(repo, PreviewRequest(**shared))
+    capped = prepare(repo, PreviewRequest(**{**shared, "constraints": Constraints(budget_inr=1_000, hiring_policy="none")}))
+    assert len(unlimited.plans) == 19
+    assert not unlimited.rejected
+    assert not capped.plans
+    expensive = max(plan.modeled_cost_inr for plan in catalogue(8))
+    assert expensive > 200_000
+
+
 def test_selected_solution_reports_a_static_exclusion(tmp_path):
     repo = Repository(tmp_path / "focus-rejected.sqlite3")
     request = JobRequest(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),

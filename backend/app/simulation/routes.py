@@ -108,6 +108,8 @@ def decisions(request: Request):
 @router.post("/decisions", response_model=Decision, status_code=201)
 def draft(request: Request, payload: DecisionRequest):
     comparison = get_result(request, payload.result_id)
+    if comparison.run_meta.dataset_version != request.app.state.repository.dataset.version:
+        raise HTTPException(409, "This comparison used an earlier dataset. Run it again before saving a decision.")
     plan = next((entry for entry in comparison.candidates if entry.plan.id == payload.plan_id), None)
     if plan is None:
         raise HTTPException(422, "Choose a tested intervention from the comparison.")
@@ -164,6 +166,8 @@ def approve(request: Request, id: Key):
             return entry
         if not entry.plan.eligible:
             raise HTTPException(409, "Approval requires a completed Parallel Futures comparison that passes operational gates and the independent seed check.")
+        if entry.dataset_version != request.app.state.repository.dataset.version:
+            raise HTTPException(409, "This decision used an earlier dataset. Prepare a new draft before approval.")
         entry.state = "approved"
         entry.approved_at = datetime.now(timezone.utc)
         request.app.state.repository.save("decision", id, request.state.owner, entry)

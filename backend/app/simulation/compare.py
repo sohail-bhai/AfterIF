@@ -75,9 +75,9 @@ def catalogue(weeks: int, *, expanded: bool = False) -> list[Plan]:
 
 
 def static_rejections(plan: Plan, constraints: Constraints, weeks: int) -> list[str]:
-    budget = constraints.budget_inr if constraints.budget_inr is not None else DEFAULT_BUDGET
+    budget = constraints.budget_inr
     reasons = []
-    if plan.modeled_cost_inr > budget:
+    if budget is not None and plan.modeled_cost_inr > budget:
         reasons.append(f"Modeled cost exceeds the ₹{budget:,} budget.")
     if constraints.hiring_policy == "none" and plan.temporary_staff:
         reasons.append("The hiring constraint also excludes temporary staff.")
@@ -118,8 +118,12 @@ class Work:
 
 
 def focuses_on(plan: Plan, focus) -> bool:
+    if focus.plan_id is not None:
+        return plan.id == focus.plan_id
     return (plan.temporary_staff == focus.temporary_staff and plan.expedite_intake == focus.expedite_intake
-            and plan.recover_slots == focus.recover_slots)
+            and plan.recover_slots == focus.recover_slots
+            and (focus.intake_reduction_pct is None or plan.intake_reduction_pct == focus.intake_reduction_pct)
+            and (focus.recovery_pct is None or plan.recovery_pct == focus.recovery_pct))
 
 
 def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Work:
@@ -140,8 +144,8 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
     # A selected solution narrows the comparison to that intervention only. The baseline stays for the paired comparison.
     focus_id = None
     if request.focus is not None:
-        # Deep search adds start-time variants that share the same flags. Report the earliest supported
-        # start so the tested plan matches the intensity and cost the screen showed before the run.
+        # Deep search adds intensity and start-time variants that share the same flags. The focus names
+        # the offered intensity, so the test uses that exact variant and the earliest supported start.
         matched = sorted((plan for plan in options if focuses_on(plan, request.focus)),
                          key=lambda plan: (plan.lead_weeks, plan.modeled_cost_inr, plan.id))
         if not matched:
@@ -384,7 +388,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
         "Ties consider guarded target attainment, worst pending overdue share, modeled cost and stable plan ID.",
     ]
     if request.constraints.budget_inr is None:
-        assumptions.append("Unspecified budget uses the illustrative ₹200,000 cap.")
+        assumptions.append("No budget cap was set, so the modeled cost does not exclude a plan.")
     if request.constraints.hiring_policy is None:
         assumptions.append("The default catalogue allows temporary staffing and contains zero permanent hiring options.")
     if isinstance(request, JobRequest) and request.search_depth == "deep" and work.untested:

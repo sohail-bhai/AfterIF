@@ -4,6 +4,8 @@
 
 The Head of Student Wellbeing at fictitious Alderbridge University can investigate routine first-appointment access, trace figures to their source, compare bounded operational plans, stress-test them, and record a local decision. The competition scenario describes a 40% rise in referrals, 12 fragmented departments, and a typical 21-day wait. The workspace labels these separately from its synthetic measurements and projections.
 
+Start with the university briefing, inspect a contributing factor, set a service goal, compare futures and review the decision. The [guided demo](docs/DEMO_SCRIPT.md) follows the complete budget challenge and approval flow.
+
 ## Start on Windows
 
 From the repository root in PowerShell, with Python 3.12 and Node 22.12+ or 24+ installed:

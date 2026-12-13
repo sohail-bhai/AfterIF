@@ -19,9 +19,9 @@ test('inspect saved scenarios and alternative campuses without another model run
     if (request.method() === 'POST' && /\/api\/simulations\/(preview|jobs)$/.test(request.url())) modelRequests++
   })
   await openWorkspace(page)
-  await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
   const saved = page.waitForResponse((response) => response.ok() && /\/api\/simulations\/results\//.test(response.url()))
-  await page.getByRole('button', { name: 'Test plans' }).click()
+  await page.getByRole('button', { name: 'Explore possible futures' }).click()
   const result = await (await saved).json() as Simulation
   expect(result.run_meta.actual_runs).toBe(158)
   const run = campusRun(result)
@@ -167,11 +167,11 @@ test('inspect saved scenarios and alternative campuses without another model run
 test('a ten-day goal with no qualifying plan leads back to the editable goal', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openWorkspace(page)
-  await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
   const goal = page.getByLabel('Target (days)', { exact: true })
   await goal.fill('10')
   const saved = page.waitForResponse((response) => response.ok() && /\/api\/simulations\/results\//.test(response.url()))
-  await page.getByRole('button', { name: 'Test plans', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
   const result = await (await saved).json() as Simulation
   expect(qualifiedPlans(result)).toHaveLength(0)
   const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })
@@ -200,7 +200,7 @@ test('two qualifying plans stay available until the leader chooses one', async (
   await page.getByRole('button', { name: 'Set a service goal' }).click()
   await page.getByLabel('Target (days)', { exact: true }).fill('40')
   const saved = page.waitForResponse((response) => response.ok() && /\/api\/simulations\/results\//.test(response.url()))
-  await page.getByRole('button', { name: 'Test plans', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
   const result = await (await saved).json() as Simulation
   const qualified = qualifiedPlans(result)
   expect(qualified).toHaveLength(2)
@@ -220,7 +220,7 @@ test('two qualifying plans stay available until the leader chooses one', async (
   await expect(brief.getByRole('heading', { name: alternative.plan.label })).toBeVisible()
   await page.getByRole('button', { name: 'Return to investigation' }).click()
   await expect(page.getByRole('heading', { name: 'Why are first appointments taking so long?' })).toBeVisible()
-  await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
   await expect(brief.getByRole('heading', { name: alternative.plan.label })).toBeVisible()
   await expect(page.getByLabel('Target (days)', { exact: true })).toHaveValue('40')
   expect(jobs).toBe(1)

@@ -7,6 +7,7 @@ test('reports use the selected scope and print the report without navigation', a
     window.print = () => { document.documentElement.dataset.reportPrintRequested = 'true' }
   })
   await openWorkspace(page)
+  await page.getByRole('button', { name: 'More tools' }).click()
   await page.getByRole('button', { name: 'Reports', exact: true }).click()
   const report = page.getByRole('article', { name: 'Wellbeing service report' })
   await expect(report.getByText('Synthetic observed data')).toBeVisible()

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { ArrowDownRight, ArrowRight, CheckCircle2, CircleAlert, ClipboardCheck, FileText, GitFork, ReceiptText, ShieldCheck } from 'lucide-react'
 import { number, printDate, rupees } from '../api'
 import type { GoalMetric, Outcome, Overview, PlanResult, Simulation } from '../types'
@@ -33,6 +33,7 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
   onChallenge?: () => void
   tools?: ReactNode
 }) {
+  const [lens, setLens] = useState(0)
   const reference = result.baseline.outcome
   const forecast = option?.outcome
   const primary = GOAL_METRICS[result.target.metric]
@@ -78,7 +79,7 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
       canApprove ? 'Qualified alternative' : 'Decision brief'
   const summary = stale ? 'This result used the previous goal and limits. Test the new settings to check which plans pass.' :
     canApprove ? 'This plan met the goal and service checks on a fresh set of simulated conditions.' :
-    preview ? previewOutcome + ' Use Test plans to check more than one set of conditions.' :
+    preview ? previewOutcome + ' Use Explore possible futures to check more than one set of conditions.' :
     !complete ? 'Testing ended before we could confirm which plans passed.' :
     firstMiss ? (firstMiss.status === 'fail' ? 'The plan missed the check for ' : 'The model could not assess the check for ') +
       checkLabel(firstMiss.name).toLowerCase() + '.' :
@@ -120,6 +121,15 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
             {number.format(improvement)} days shorter vs no action</span>}
         </header>
         <p className="sr-only">All three waits use a common scale from zero to {number.format(scale)} days.</p>
+        <div className="future-lens"><h4>Future Lens</h4>
+          <div className="lens-switch">{medianRows.map((row,i) => <button key={row.kind} aria-pressed={lens === i}
+            onClick={() => setLens(i)}>{['Historical university', 'Future without action', 'Future with this plan'][i]}</button>)}</div>
+          <div aria-live="polite"><strong>{reading(medianRows[lens].value)}{medianRows[lens].value !== null && ' days'}</strong>
+            <span>{medianRows[lens].source} · {lens === 0 ? 'Completed first visits in the reporting period' : 'Completed first visits near the end of the simulation'}</span></div>
+          <div className="lens-track"><i style={{width: (medianRows[lens].value ?? 0) / scale * 100 + '%'}}/></div>
+          <button className="text-button" disabled={lens === 0 && !historical} onClick={() => onEvidence(lens === 0 ? [historical!.id] : lens === 1 ? result.baseline.evidence_ids : option!.evidence_ids)}>Explain this number</button>
+        </div>
+        <details open={approvalWithheld || undefined}><summary>Compare all waiting times</summary>
         <dl className="brief-wait-grid" data-scale-max={scale}>
           {medianRows.map(({ label, source, value, kind }) => <div key={kind} className={'brief-wait-card ' + kind}>
             <dt>{label}</dt>
@@ -132,7 +142,7 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
           </div>)}
         </dl>
         <div className="brief-wait-axis" aria-hidden="true">{[0, 1, 2, 3, 4].map((tick) =>
-          <span key={tick}>{number.format(tick * tickStep)}{tick === 4 && ' days'}</span>)}</div>
+          <span key={tick}>{number.format(tick * tickStep)}{tick === 4 && ' days'}</span>)}</div></details>
         <p className="brief-wait-scope">{historical && <span>Historical period {printDate(historical.scope.period.start)} to {printDate(historical.scope.period.end, true)}. </span>}
           Projections average the last {Math.min(4, result.target.horizon_weeks)} weeks’ median across modeled futures.</p>
       </section>}
@@ -146,7 +156,7 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
           <span>{forecast ? 'No action ' + reading(reference[key]) : 'No-action projection'}</span>
         </div>)}
         {option && <div><dt>Modeled cost</dt><dd><strong>{rupees.format(option.plan.modeled_cost_inr)}</strong></dd>
-          <span>Over {result.target.horizon_weeks} weeks</span></div>}
+          <span>Over {result.target.horizon_weeks} weeks{constraints?.budget_inr != null && <> · {rupees.format(constraints.budget_inr - option.plan.modeled_cost_inr)} remaining</>}</span></div>}
       </dl>
       {result.run_meta.mode === 'parallel' && <ul className="brief-constraints" aria-label="Planning constraints">
         <li>{number.format(result.target.value)} {primary.unit} target</li><li>{result.target.horizon_weeks} weeks</li>

@@ -65,6 +65,8 @@ function WorldReadouts({ run, act, week }: { run: CampusRun; act: number; week: 
 }
 
 type PlaybackProps = {
+  initialPlan?: string
+  guided?: boolean
   result: Simulation
   departments: Department[]
   autoPlay: boolean
@@ -75,14 +77,15 @@ type PlaybackProps = {
   onReview: (view: ReviewView, planId: string | null, sourceTitle?: HTMLElement | null) => void
 }
 
-export function CampusPlayback({ result, departments, autoPlay, active, goalLabel, presentationAction, onFeaturePlan, onReview }: PlaybackProps) {
-  const [featuredPlan, setFeaturedPlan] = useState<string | null>(null)
+export function CampusPlayback({ initialPlan, guided, result, departments, autoPlay, active, goalLabel, presentationAction, onFeaturePlan, onReview }: PlaybackProps) {
+  const [featuredPlan, setFeaturedPlan] = useState<string | null>(initialPlan ?? null)
   const run = useMemo(() => campusRun(result, featuredPlan), [result, featuredPlan])
   const [motionReduced, setMotionReduced] = useState(reduced)
   const initialPlay = autoPlay && !motionReduced
-  const time = useRef(initialPlay ? 0 : FILM_END)
+  const openingAct = guided ? 2 : 0
+  const time = useRef(initialPlay ? ACT_STARTS[openingAct] : FILM_END)
   const choiceIndex = Math.max(0, run.worlds.findIndex(({ plan }) => plan === run.choice))
-  const shown = useRef({ act: initialPlay ? 0 : LAST_ACT, week: initialPlay ? 0 : run.horizon, compactWorld: initialPlay ? 0 : choiceIndex })
+  const shown = useRef({ act: initialPlay ? openingAct : LAST_ACT, week: initialPlay ? 0 : run.horizon, compactWorld: initialPlay ? 0 : choiceIndex })
   const [{ act, week, compactWorld }, setShown] = useState(shown.current)
   const [mode, setMode] = useState<'playing' | 'paused' | 'manual'>(initialPlay ? 'playing' : 'manual')
   const [mobileWorld, setMobileWorld] = useState<number | null>(null)
@@ -93,7 +96,7 @@ export function CampusPlayback({ result, departments, autoPlay, active, goalLabe
   const inspectButton = useRef<HTMLButtonElement>(null)
   const [selection, setSelection] = useState<InspectionSelection | null>(null)
   const [emphasized, setEmphasized] = useState<string | null>(null)
-  const [explorer, setExplorer] = useState<'intro' | 'shortlist' | 'browse' | null>(() => initialPlay ? 'intro' :
+  const [explorer, setExplorer] = useState<'intro' | 'shortlist' | 'browse' | null>(() => initialPlay ? guided ? null : 'intro' :
     autoPlay && qualifiedPlans(result).length > 1 ? 'shortlist' : null)
   const exploring = explorer !== null
   const intro = explorer === 'intro' || explorer === 'shortlist'

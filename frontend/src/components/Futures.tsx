@@ -172,6 +172,7 @@ function changeAssumption(form: Inputs, id: Assumption, value: string): Inputs {
 }
 
 type FuturesProps = {
+  onThread: (summary: string) => void
   solutionKey?: Solution
   overview: Overview
   departments: Department[]
@@ -186,7 +187,7 @@ type FuturesProps = {
   onBusyChange: (busy: boolean) => void
 }
 
-export function Futures({ solutionKey, overview, departments, active, context, chatResultId, originQuestion, onReturn, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
+export function Futures({ onThread, solutionKey, overview, departments, active, context, chatResultId, originQuestion, onReturn, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
   const [form, setForm] = useState<Inputs>(() => inputsFrom(context, overview.dataset.seed))
   const [result, setResult] = useState<Simulation | null>(null)
   const [resultKey, setResultKey] = useState<string | null>(null)
@@ -481,6 +482,15 @@ export function Futures({ solutionKey, overview, departments, active, context, c
   }
 
   const choice = result?.candidates.find((option) => option.plan.id === selected)
+  useEffect(() => {
+    let status = 'Goal setup'
+    if (busy || running) status = 'Testing plans'
+    else if (stale) status = 'Changes need testing'
+    else if (result?.run_meta.mode === 'preview') status = 'Preview only'
+    else if (result) status = choice?.eligible ? 'Ready for decision review' : 'Review the tested plan'
+    onThread([METRICS[form.metric].label + ' ≤ ' + form.value + ' ' + METRICS[form.metric].unit, form.weeks + ' weeks',
+      form.budget ? rupees.format(Number(form.budget)) + ' budget' : 'No budget cap', status].join(' · '))
+  }, [onThread, form.metric, form.value, form.weeks, form.budget, busy, running, stale, result, choice])
   const mayChallenge = !stale && !disabled && !!choice?.eligible && result?.run_meta.mode === 'parallel' && result.run_meta.status === 'complete'
   const updated = challenge && !busy && result && resultKey === challenge.key ? result : null
   const showResults = !!result && (!challenge || !!updated)
@@ -591,7 +601,7 @@ export function Futures({ solutionKey, overview, departments, active, context, c
                 <span>{form.deepScenarios.length > 0 ? form.deepScenarios.map((name) => SCENARIOS[name]).join(' · ') : 'Choose a scenario in advanced settings'}</span>
               </div>
               <div className="plan-actions">
-                <button className="button primary explore-button" type="submit"><span ref={launchMark}><BrandMark size={20} /></span> Test plans</button>
+                <button className="button primary explore-button" type="submit"><span ref={launchMark}><BrandMark size={20} /></span> Explore possible futures</button>
                 <button className="button secondary" type="button" onClick={(event) => {
                   if (event.currentTarget.form?.reportValidity()) void run('preview')
                 }}><Play size={15} /> Preview one test</button>
@@ -652,14 +662,14 @@ export function Futures({ solutionKey, overview, departments, active, context, c
         </div>}
       </section>
       <div className="lab-anchor" ref={labRef}>
-        <LabPlayback departments={departments} result={pendingMode === 'parallel' ? null : result} job={job} busy={busy} goalLabel={goalLabel}
+        <LabPlayback initialPlan={solutionKey && choice?.eligible ? choice.plan.id : undefined} guided={!!solutionKey} departments={departments} result={pendingMode === 'parallel' ? null : result} job={job} busy={busy} goalLabel={goalLabel}
           onCancelRun={running ? cancel : undefined} cancelPending={cancelPending}
           active={active} autoPlay={active && !!result && playback === result.id}
           onReview={showReport} onFeaturePlan={setSelected} />
       </div>
       </div>
       {(showResults || challenge) && <div className="review-workspace" ref={reportRef} tabIndex={-1} aria-label="Review simulation results">
-        {showResults && stale && <p className="plan-callout warning" role="status">These results use earlier settings. Test plans again before making a decision.</p>}
+        {showResults && stale && <p className="plan-callout warning" role="status">These results use earlier settings. Explore possible futures again before making a decision.</p>}
         {showResults && result && <>
         <div className="review-switch" role="group" aria-label="Result views">
           {choice && <button type="button" aria-pressed={reviewView === 'crash'} onClick={() => showReport('crash')}><Shield size={16} /> Longer waits</button>}

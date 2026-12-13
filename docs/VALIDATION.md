@@ -1,4 +1,12 @@
-# Validation · 12 December 2026
+# Validation · 13 December 2026
+
+## Guided decision journey
+
+All 45 backend tests and all 31 Chromium browser regressions passed. Ruff, TypeScript and the production build passed. Pytest reported the existing Starlette TestClient deprecation warning.
+
+Started from the clean `bbe6c07` checkpoint. Recorded the existing briefing-to-decision path before editing. The redesigned walkthrough used a separate local SQLite database for demo approvals. It exercised registration, connection, automatic discovery, contributing factors, a 20-day goal over eight weeks with ₹2,00,000, matched campus results, increased demand, longer waits and the Future Lens. Reducing the budget to ₹1,85,000 produced no qualifying plan. The authorized ₹1,92,250 recovery run qualified, and the approved local record was visible after reload.
+
+Reviewed before and after screenshots. Checked the briefing at 1920×1080, 1440×900, 1366×768 and 390×844. The full desktop and phone walkthroughs reached the persisted decision, with phone width checked at each capture. Moved scenario facts beneath the lead finding after reviewing the phone screenshot and corrected the contrast of inactive Future Lens controls. Recordings and screenshots are in the ignored `.afterif/journey-before`, `.afterif/journey-after` and `.afterif/journey-mobile` folders. This was a structured browser walkthrough. Independent first-time user research remains outstanding.
 
 ## Actionable Signals
 

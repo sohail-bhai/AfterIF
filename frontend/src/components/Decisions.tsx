@@ -68,7 +68,7 @@ export function DraftDrawer({ result, plan, onClose, onSaved }: {
   </dialog>
 }
 
-export function Decisions({ highlight, onEvidence, onPlanning }: { highlight: string | null; onEvidence: (ids: string[]) => void; onPlanning: () => void }) {
+export function Decisions({ onThread, highlight, onEvidence, onPlanning }: { onThread: (summary: string) => void; highlight: string | null; onEvidence: (ids: string[]) => void; onPlanning: () => void }) {
   const [entries, setEntries] = useState<Decision[]>([])
   const [selected, setSelected] = useState<string | null>(highlight)
   const [loading, setLoading] = useState(true)
@@ -105,6 +105,10 @@ export function Decisions({ highlight, onEvidence, onPlanning }: { highlight: st
   }
 
   const entry = entries.find((item) => item.id === selected)
+  useEffect(() => {
+    onThread(entry ? [entry.plan.plan.label, goalText(entry.target), rupees.format(entry.plan.plan.modeled_cost_inr) + ' modeled cost',
+      entry.state === 'approved' ? 'Approved locally' : 'Local draft'].join(' · ') : '')
+  }, [entry, onThread])
   return <>
     {loading && <p className="loading" role="status"><span className="spinner" /> Loading local decisions…</p>}
     {error && <p className="inline-error" role="alert">{error}

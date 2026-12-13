@@ -88,13 +88,29 @@ function Problem({ signal, open }: {signal: Signal; open: () => void}) {
   </article>
 }
 
-function ProblemDetail({signal,actions,close}: {signal: Signal; actions: Actions; close: () => void}) {
+function ProblemDetail({signal,actions,close,factors}: {signal: Signal; factors: Signal[]; actions: Actions; close: () => void}) {
+  const [exploring, setExploring] = useState(!factors.length)
+  const [factor, setFactor] = useState(factors[0])
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
   return <dialog ref={dialog} className="drawer problem-panel" onClose={close} aria-labelledby="problem-title">
     <button className="button secondary" onClick={() => dialog.current?.close()}>Back to Signals</button>
     <p>{signal.scope_label} · {printDate(signal.context.scope.period.start)}–{printDate(signal.context.scope.period.end)}</p>
     <h2 id="problem-title">{signal.title}</h2>
+    {!exploring && factor ? <div className="factor-map">
+      <h3>What could be contributing?</h3>
+      <p>These patterns appear in the same reporting period. Select one to see what changed.</p>
+      <div className="factor-branches">{factors.map(item => {
+        const measure = item.id === 'flow' ? item.measures.find(m => m.label === 'Attended first visits') ?? item.measures[0] : item.measures[0]
+        return <button key={item.id} aria-pressed={factor.id === item.id} onClick={() => setFactor(item)}>
+          {measure.label}<strong>{number.format(measure.current)}{measure.unit}</strong>
+        </button>
+      })}</div>
+      <section aria-live="polite"><h4>{factor.title}</h4><p>{factor.summary}</p><Measures signal={factor}/><p>{factor.limitation}</p></section>
+      <button className="text-button" onClick={() => actions.proof(factor.evidence_ids)}>Explain these numbers</button>
+      <button disabled={actions.disabled} className="text-button" onClick={() => actions.investigate(factor)}>Ask about this pattern</button>
+      <button className="button primary" onClick={() => setExploring(true)}>Explore how we can help <ArrowRight size={16}/></button>
+    </div> : <>{!!factors.length && <button className="text-button" onClick={() => setExploring(false)}>Back to contributing factors</button>}
     <h3>What could help?</h3>
     {solutions(signal).map(key => <section key={key}>
       {modeled(key) ? <button disabled={actions.disabled} className="button secondary" onClick={() => actions.prevent(signal,key)}>
@@ -106,7 +122,7 @@ function ProblemDetail({signal,actions,close}: {signal: Signal; actions: Actions
     <p><b>If this continues</b> · {signal.consequence}</p><p>{signal.limitation}</p>
     <div className="sig-actions"><button className="text-button" onClick={() => actions.proof(signal.evidence_ids)}><ReceiptText size={16}/> Evidence</button>
       <button disabled={actions.disabled} className="text-button" onClick={() => actions.investigate(signal)}><MessageSquareText size={16}/> Investigate this pattern</button></div>
-    <p>{goalReason(signal.context.target)}</p></details>
+    <p>{goalReason(signal.context.target)}</p></details></>}
   </dialog>
 }
 
@@ -118,14 +134,12 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
   const queue = lead?.measures.find(m => m.label === 'Still waiting')
   const longWait = lead?.measures.find(m => m.label === 'Over 21 days')
   return <section className="signals" aria-label="Signals briefing">
-    <header className="sig-line"><h1>Signals</h1>
+    <header className="sig-line"><div><span className="sig-kicker">Leadership briefing</span><h1>What needs my attention today?</h1><p>See where students are waiting and explore what could help.</p></div>
       <div className="sig-actions"><span>Synthetic history · {printDate(data.as_of, true)}</span>
         <button className="text-button" onClick={refresh}><RefreshCw size={15}/> Refresh</button>
         <button className="button secondary" onClick={workspace}>Ask the analyst <ArrowRight size={15}/></button>
       </div>
     </header>
-    <div className="sig-facts"><b>Track 05 · Scenario facts</b><span>40% rise in mental-health referrals</span>
-      <span>Support fragmented across 12 departments</span><span>Typical first wait of three weeks</span></div>
     {data.note && <p role="status">{data.note}</p>}
     {data.period && data.previous && <p className="sig-period">Comparing {printDate(data.period.start)}–{printDate(data.period.end)}
       {' '}with {printDate(data.previous.start)}–{printDate(data.previous.end)} · Eight weeks each</p>}
@@ -135,18 +149,20 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
         {queue && queue.current > queue.previous ? <p>The waiting list grew from <b>{number.format(queue.previous)}</b> to <b>{number.format(queue.current)}</b> referrals in eight weeks.
           {longWait && <> Of those still waiting, <b>{number.format(longWait.current)}</b> have waited more than three weeks.</>}</p> : <p>{lead.summary}</p>}
         <button className="button primary" onClick={() => setFocus(lead)}>
-          {queue ? 'Compare ways to shorten the wait' : 'View solutions'} <ArrowRight size={16}/></button>
+          {lead.id === 'pressure' ? 'Understand what’s happening' : 'View solutions'} <ArrowRight size={16}/></button>
         <details><summary>What changed and why it matters</summary>
           <p>{lead.consequence} {lead.limitation}</p><Measures signal={lead}/><p>{lead.rule}</p>
         </details>
       </article> : <h2>{data.note ? 'Review coverage' : 'No patterns met the alert thresholds'}</h2>}
       {!!data.history.length && <Trend data={data} proof={actions.proof}/>}
     </div>
+    <div className="sig-facts"><b>Track 05 · Scenario facts</b><span>40% rise in mental-health referrals</span>
+      <span>Support fragmented across 12 departments</span><span>Typical first wait of three weeks</span></div>
     {!!others.length && <section className="sig-more"><h2>Where to act</h2>
       {others.slice(0, 4).map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</section>}
     {(!!data.related.length || others.length > 4) && <details className="sig-linked"><summary>Supporting patterns and additional findings</summary>
       {[...data.related, ...others.slice(4)].map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</details>}
-    {focus && <ProblemDetail signal={focus} actions={actions} close={() => setFocus(null)}/>}
+    {focus && <ProblemDetail factors={focus.id === 'pressure' ? [...data.related, ...others].filter(item => ['flow','demand','capacity','intake','source'].includes(item.id)) : []} signal={focus} actions={actions} close={() => setFocus(null)}/>}
     <details className="sig-linked"><summary>How Signals prioritizes findings</summary>
       <p>Overlapping queue, demand and wait findings appear together. Sustained pressure across the pool comes first,
         then deteriorating waits, demand, process delays, interruptions, source gaps and slot reuse opportunities.

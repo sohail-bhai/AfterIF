@@ -13,7 +13,7 @@ If a judge asks *"What does your project do?"*, say this:
 >
 > *Normally, leaders only have static dashboards showing what already went wrong. **AFTERIF** goes one step further — '**Explore before you decide.**'*
 >
-> *First, you ask plain-English questions about the backlog, and every single number comes with a clickable **Evidence receipt** showing the exact formula and limitations. Next, you set a real goal and budget — like cutting wait times to 20 days within ₹2 lakh and no permanent hiring — and run **Parallel Futures**, a simulation that tests different operational plans side-by-side starting from the exact same waiting list, even under a +20% demand spike. It shows you hidden trade-offs, blocks risky plans from being approved, helps you rescue impossible budgets, and creates a human-signed audit log."*
+> *First, the briefing surfaces the growing waiting list. You can inspect the factors or ask a plain-English follow-up, and every single number comes with a clickable **Evidence receipt** showing the exact formula and limitations. Next, you set a real goal and budget — like cutting wait times to 20 days within ₹2 lakh and no permanent hiring — and run **Parallel Futures**, a simulation that tests different operational plans side-by-side starting from the exact same waiting list, even under a +20% demand spike. It shows you hidden trade-offs, blocks risky plans from being approved, helps you rescue impossible budgets, and creates a human-signed audit log."*
 
 ---
 

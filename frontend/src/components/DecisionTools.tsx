@@ -101,7 +101,7 @@ export function DecisionTools({ result, reference, canRescue, resume, rescue, on
         aria-controls="decision-rescue" onClick={() => setRescueOpen(!rescueOpen)}><GitFork size={16} /> Find a way forward</button>}
       <button type="button" className="button secondary" aria-expanded={frontierOpen} aria-controls="decision-frontier"
         onClick={() => setFrontierOpen(!frontierOpen)}><ChartScatter size={16} />
-        {frontierOpen ? 'Hide intervention frontier' : 'Explore intervention frontier'}</button>
+        {frontierOpen ? 'Hide cost comparison' : 'Compare cost and impact'}</button>
     </div>
     {visibleRescue && <section className="decision-rescue" id="decision-rescue" aria-labelledby="decision-rescue-title">
       <header><h3 id="decision-rescue-title">Decision Rescue</h3>

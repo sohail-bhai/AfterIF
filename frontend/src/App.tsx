@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import {
   ArrowDownToLine, ArrowUpRight, CalendarDays, ChartNoAxesCombined, ChevronDown, ChevronRight,
   ClipboardCheck, Clock3, Database, FileText, FlaskConical, GitFork, History, LayoutGrid, PanelLeftClose, PanelLeftOpen,
-  Radio, ReceiptText, Search, Settings2, UsersRound,
+  MoreHorizontal, Radio, ReceiptText, Search, Settings2, UsersRound,
 } from 'lucide-react'
 import { api, number, printDate } from './api'
 import { AnalystPanel } from './components/Analyst'
@@ -22,10 +22,10 @@ import type { Briefing, Signal, Answer, Conversation, Evidence, Exchange, Health
 
 type Page = 'signals' | 'overview' | 'history' | 'planning' | 'decisions' | 'reports' | 'methods'
 const NAV = [
-  { page: 'signals', title: 'Signals', short: 'Signals', Icon: Radio },
-  { page: 'overview', title: 'Workspace', short: 'Workspace', Icon: LayoutGrid },
-  { page: 'planning', title: 'Parallel Futures', short: 'Futures', Icon: GitFork },
-  { page: 'decisions', title: 'Decisions', short: 'Decisions', Icon: ClipboardCheck },
+  { page: 'signals', title: 'Signals', short: 'Discover', Icon: Radio },
+  { page: 'overview', title: 'Workspace', short: 'Understand', Icon: LayoutGrid },
+  { page: 'planning', title: 'Parallel Futures', short: 'Explore', Icon: GitFork },
+  { page: 'decisions', title: 'Decisions', short: 'Decide', Icon: ClipboardCheck },
   { page: 'reports', title: 'Reports', short: 'Reports', Icon: FileText },
   { page: 'history', title: 'Investigation history', short: 'History', Icon: History },
   { page: 'methods', title: 'Data & methodology', short: 'Data', Icon: Database },
@@ -39,6 +39,8 @@ const CHAT_KEY = 'afterif-conversation'
 const OFFLINE_KEY = 'afterif-offline-analyst'
 
 function App() {
+  const [auditThread, setAuditThread] = useState('')
+  const [planThread, setPlanThread] = useState('')
   const [page, setPage] = useState<Page>('signals')
   const [profile, setProfile] = useState<Profile | null>(loadProfile)
   const [brief, setBrief] = useState<Briefing | null>(null)
@@ -319,11 +321,18 @@ function App() {
           <span className="brand-name">AFTERIF</span>
         </button>
         <nav className="nav-main" id="workspace-navigation" aria-label="Main navigation">
-          {NAV.map(({ page: name, title, short, Icon }) => <button key={name} type="button" className="nav-button"
-            aria-label={title} title={title} aria-current={page === name ? 'page' : undefined} onClick={() => showPage(name)}>
+          {NAV.slice(0,4).map(({ page: name, title, short, Icon }) => <button key={name} type="button" className="nav-button"
+            aria-label={short + ' · ' + title} title={short + ' · ' + title} aria-current={page === name ? 'page' : undefined} onClick={() => showPage(name)}>
             <Icon size={20} strokeWidth={1.7} /><span className="nav-short" aria-hidden="true">{short}</span>
-            <span className="nav-long" aria-hidden="true">{title}</span>
+            <span className="nav-long" aria-hidden="true">{short}</span>
           </button>)}
+          <button className="nav-button" popoverTarget="journey-library" aria-label="More tools">
+            <MoreHorizontal size={20}/><span className="nav-short">More</span><span className="nav-long">More tools</span>
+          </button>
+          <div popover="auto" id="journey-library">{NAV.slice(4).map(item => <button key={item.page} className="text-button" onClick={() => {
+            document.getElementById('journey-library')?.hidePopover()
+            showPage(item.page)
+          }}><item.Icon size={16}/>{item.title}</button>)}</div>
         </nav>
         <div className="sidebar-footer">
           <button type="button" className="nav-expand" aria-controls="workspace-navigation" aria-expanded={navExpanded}
@@ -340,7 +349,13 @@ function App() {
           <div className="breadcrumbs">
             <span className="top-wordmark"><BrandMark size={20} />AFTERIF</span>
             <span className="workspace-name">{profile.name}</span>
-            <ChevronRight size={15} aria-hidden="true" /><span className="location-name">{TITLES[page]}</span>
+            <ChevronRight size={15} aria-hidden="true" /><button className="text-button thread-trigger" popoverTarget="decision-thread" aria-label="Open decision thread">{NAV.find(item => item.page === page)?.short} ▾</button>
+          <div popover="auto" className="decision-thread" id="decision-thread"><b>Decision thread</b>
+            <p>{origin?.title ?? brief?.signals[0]?.title ?? 'University wellbeing access'}</p>
+            {page === 'decisions' ? <p>{auditThread}</p> : planThread && <p>{planThread}</p>}
+            <nav aria-label="Decision journey">{NAV.slice(0,4).map(item => <button key={item.page} className="text-button"
+              aria-current={item.page === page ? 'step' : undefined} onClick={() => { document.getElementById('decision-thread')?.hidePopover(); showPage(item.page) }}>{item.short}</button>)}</nav>
+          </div>
           </div>
           <div className="top-indicators">
             {contextPeriod && (page === 'overview' || page === 'planning') && <span className="top-context">
@@ -354,6 +369,7 @@ function App() {
           </div>
         </header>
         <div className={'page page-' + page}>
+
           {page !== 'signals' && page !== 'overview' && page !== 'reports' && page !== 'planning' && <div className="page-intro">
             <h1>{TITLES[page]}</h1>
           </div>}
@@ -376,7 +392,7 @@ function App() {
           {origin && (page === 'planning' || (page === 'overview' && !direct)) && <div className="sig-origin">
             <button className="text-button" onClick={() => showPage('signals', true)}>Signals</button>
             <div><b>{origin.title} · {origin.scope_label}</b>
-              {page === 'planning' && <p>{option && <strong>{solution(option)[0]}. </strong>}{goalReason(origin.context.target)} Edit the goal below, then select Test plans.</p>}</div>
+              {page === 'planning' && <p>{option && <strong>{solution(option)[0]}. </strong>}{goalReason(origin.context.target)} Edit the goal below, then select Explore possible futures.</p>}</div>
             <button className="text-button" onClick={() => openProof(origin.evidence_ids)}>Signal evidence</button>
             {page === 'overview' && <button className="text-button" disabled={busy || simulationBusy || snapshotPending}
               onClick={() => {
@@ -454,7 +470,7 @@ function App() {
               </button>
             ))}</div>}
           </section>}
-          {overview && metadata && <div hidden={page !== 'planning'}><Futures overview={overview} departments={metadata.departments}
+          {overview && metadata && <div hidden={page !== 'planning'}><Futures onThread={setPlanThread} overview={overview} departments={metadata.departments}
             solutionKey={origin && direct ? option : undefined} active={page === 'planning'} context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}
             originQuestion={direct ? undefined : selectedExchange?.question} onReturn={() => showPage('overview')}
             chatResultId={direct || scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
@@ -463,7 +479,7 @@ function App() {
               void ask('Explain the plan checks in this comparison.', result.id)
             }}
             onDraft={(result, plan) => setDraft({ result, plan })} /></div>}
-          {page === 'decisions' && health && <Decisions highlight={highlight} onEvidence={openProof} onPlanning={() => showPage('planning', true)} />}
+          {page === 'decisions' && health && <Decisions onThread={setAuditThread} highlight={highlight} onEvidence={openProof} onPlanning={() => showPage('planning', true)} />}
           {page === 'reports' && overview && metadata && <Reports overview={overview} workspace={metadata.workspace}
             departments={metadata.departments} scopeControls={scopeControls}
             status={snapshotPending ? 'updating' : pageError ? 'error' : 'ready'} openEvidence={openProof} />}

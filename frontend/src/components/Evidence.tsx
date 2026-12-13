@@ -39,13 +39,13 @@ export function EvidenceDrawer({ evidence, onClose }: { evidence: Evidence[]; on
               <div><dt>Department filters</dt><dd>{item.scope.department_ids.join(', ') || 'All departments'}
                 {item.scope.excluded_department_ids.length > 0 && ' except ' + item.scope.excluded_department_ids.join(', ')}</dd></div>
             </dl>
-            <h4>Sources</h4>
+            <details><summary>Sources and calculation</summary>
             <dl className="receipt-fields">
               <div className="receipt-tables"><dt>Source tables</dt><dd>{item.source_tables.join(', ')}</dd></div>
               <div><dt>Dataset</dt><dd>{item.dataset_version}</dd></div>
               <div><dt>Generated</dt><dd>{new Date(item.generated_at).toLocaleString()}</dd></div>
             </dl>
-            <div className="formula"><h4>Calculation</h4><p>{item.formula}</p><code>{item.query_id}</code></div>
+            <div className="formula"><h4>Calculation</h4><p>{item.formula}</p><code>{item.query_id}</code></div></details>
             <details><summary>View calculated result</summary><pre>{JSON.stringify(item.value, null, 2)}</pre></details>
             {item.limitations.length > 0 && <div className="receipt-limitations"><h4>Limitations</h4>
               <ul>{item.limitations.map((note) => <li key={note}>{note}</li>)}</ul></div>}

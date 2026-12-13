@@ -30,7 +30,8 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   await trend.getByRole('button', { name: 'Proof' }).click()
   const drawer = page.getByRole('dialog', { name: 'Evidence receipts' })
   await expect(drawer.getByText('Weekly referral and first-appointment counts')).toBeVisible()
-  await expect(drawer.getByText('Calculation')).toBeVisible()
+  await drawer.getByText('Sources and calculation').first().click()
+  await expect(drawer.getByText('Calculation', {exact:true}).first()).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
 
@@ -61,7 +62,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   for (const label of ['Exam-period spike', 'Two staff unavailable', 'Combined demand and staffing shock', 'Custom stress']) {
     await page.getByRole('checkbox', { name: label, exact: true }).uncheck()
   }
-  await page.getByRole('button', { name: 'Test plans' }).click()
+  await page.getByRole('button', { name: 'Explore possible futures' }).click()
   await expect(page.getByText('Showing completed test results', { exact: true })).toBeVisible({ timeout: 12_000 })
   await expect(page.getByRole('region', { name: 'Recommended intervention' })
     .getByText('This plan met the goal and service checks on a fresh set of simulated conditions.')).toBeVisible()
@@ -79,7 +80,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   await expect(page.getByRole('status').filter({ hasText: 'Approved locally' })).toBeVisible()
   await expect(page.getByText('Awaiting follow-up data')).toBeVisible()
   await page.reload()
-  await page.getByRole('button', { name: 'Decisions', exact: true }).click()
+  await page.getByRole('button', { name: 'Decide · Decisions', exact: true }).click()
   await expect(page.getByRole('status').filter({ hasText: 'Approved locally' })).toBeVisible()
   expect(browserErrors).toEqual([])
   expect(remoteRequests).toEqual([])
@@ -95,7 +96,9 @@ for (const width of [1366, 1024, 390]) {
       await expect(starters).toHaveCount(4)
       for (const starter of await starters.all()) await expect(starter).toBeInViewport({ ratio: .95 })
     }
+    await page.getByRole('button', { name: 'More tools' }).click()
     await expect(page.getByRole('button', { name: 'Investigation history', exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
     const size = await page.evaluate(() => ({ view: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }))
     expect(size.scroll).toBeLessThanOrEqual(size.view)
     await capture(page, 'workspace-' + width)
@@ -135,7 +138,7 @@ test('multi-measure investigation opens the evidence canvas and carries a compar
 test('Deep search renders the actual paired queue and search counts', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openWorkspace(page)
-  await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
   await page.getByText('Advanced settings', { exact: true }).click()
   await page.getByLabel('Search depth').selectOption('deep')
   for (const name of ['Exam-period spike', 'Two staff unavailable', 'Combined demand and staffing shock']) {
@@ -143,7 +146,7 @@ test('Deep search renders the actual paired queue and search counts', async ({ p
   }
   await page.getByLabel('Candidate cap').fill('24')
   await page.getByLabel('Samples per scenario').fill('2')
-  await page.getByRole('button', { name: 'Test plans' }).click()
+  await page.getByRole('button', { name: 'Explore possible futures' }).click()
   const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })
   const explorer = lab.getByRole('region', { name: 'Future Explorer', exact: true })
   await expect(lab.locator('.campus-playback')).toBeVisible({ timeout: 18_000 })
@@ -197,6 +200,7 @@ test('the keyboard composer grows and keeps draft and evidence context across na
   await expect(proof).toBeFocused()
 
   await composer.fill('An unsent follow-up')
+  await page.getByRole('button', { name: 'More tools' }).click()
   await page.getByRole('button', { name: 'Investigation history', exact: true }).click()
   await page.getByRole('button', { name: /Why are first appointments taking so long/ }).click()
   await expect(composer).toHaveValue('An unsent follow-up')

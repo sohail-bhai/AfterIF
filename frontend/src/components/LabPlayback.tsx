@@ -286,8 +286,8 @@ function ResultPlayback({ result, departments, autoPlay, active, goalLabel, pres
   </>
 }
 
-export function LabPlayback({ departments, result, job, busy, goalLabel, onCancelRun, cancelPending, active, autoPlay, onReview, onFeaturePlan }: {
-  departments: Department[]; result: Simulation | null; job: Job | null; busy: boolean; active: boolean; autoPlay: boolean
+export function LabPlayback({ initialPlan, guided, departments, result, job, busy, goalLabel, onCancelRun, cancelPending, active, autoPlay, onReview, onFeaturePlan }: {
+  initialPlan?: string; guided: boolean; departments: Department[]; result: Simulation | null; job: Job | null; busy: boolean; active: boolean; autoPlay: boolean
   goalLabel?: string; onCancelRun?: () => void; cancelPending: boolean
   onReview: (view: ReviewView, transfer: ReviewTransfer) => void
   onFeaturePlan: (planId: string) => void
@@ -338,7 +338,7 @@ export function LabPlayback({ departments, result, job, busy, goalLabel, onCance
     role={expanded ? undefined : 'presentation'} onCancel={(event) => { event.preventDefault(); showPresentation(false) }}>
     <section className="lab-panel" data-model-focus tabIndex={-1} aria-label="Parallel Futures laboratory">
       {finished ? <Playback key={finished.id} result={finished} departments={departments} active={active}
-        autoPlay={autoPlay && switchedRun.current !== finished.id} goalLabel={goalLabel}
+        initialPlan={initialPlan} guided={guided} autoPlay={autoPlay && switchedRun.current !== finished.id} goalLabel={goalLabel}
         presentationAction={presentationAction} onFeaturePlan={onFeaturePlan} onReview={(view, planId, sourceTitle = null) => onReview(view, {
           planId, sourceTitle,
           sourceModel: dialog.current?.querySelector<HTMLElement>('.campus-playback[data-act="Decide"]:not([data-inspecting]) [data-model-plate]') ?? null,
@@ -367,7 +367,7 @@ export function LabPlayback({ departments, result, job, busy, goalLabel, onCance
           <span>{number.format(job.processed)} of {number.format(job.total_planned)} plan–future runs complete</span>
         </div>}
         {!running && !busy && <div className="lab-foot">
-          <span><Play size={13} /> Test plans to see how waits might change</span>
+          <span><Play size={13} /> Explore possible futures to see how waits might change</span>
         </div>}
       </>}
     </section>

@@ -8,7 +8,7 @@ The official challenge facts supplied in the Team 74 brief are a 40% referral ri
 
 ## One journey
 
-1. Ask an operational question and inspect the resulting chart and evidence.
+1. Discover the leading wellbeing finding. Inspect its contributing factors and evidence, or ask the analyst a follow-up question.
 2. Set a goal, horizon, budget and hiring constraint.
 3. Compare no action with feasible plans and examine why combinations were excluded.
 4. Run Parallel Futures, inspect the long-wait tail and department access, and add a shock.

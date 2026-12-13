@@ -48,14 +48,14 @@ test('the campus entrance runs on a first visit and keeps the composer available
   await expect(composer).toHaveValue('Draft during entrance')
 
   await page.reload()
-  await page.getByRole('button', { name: 'Workspace', exact: true }).click()
+  await page.getByRole('button', { name: 'Understand · Workspace', exact: true }).click()
   await expect(preview.locator('canvas')).toBeVisible()
   await expect(preview).not.toHaveAttribute('data-entrance', 'true')
 
   await page.evaluate(() => localStorage.removeItem('afterif-campus-introduced'))
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.reload()
-  await page.getByRole('button', { name: 'Workspace', exact: true }).click()
+  await page.getByRole('button', { name: 'Understand · Workspace', exact: true }).click()
   await expect(preview.locator('canvas')).toBeVisible()
   await expect(preview).not.toHaveAttribute('data-entrance', 'true')
 })

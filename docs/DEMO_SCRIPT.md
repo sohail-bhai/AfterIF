@@ -1,12 +1,11 @@
-# Running product walkthrough
+# Guided demo
 
-Use a fresh session from **Demo controls** and choose the offline analyst. Start from the seeded 12 October–6 December 2026 history at [127.0.0.1:8000](http://127.0.0.1:8000/).
-
-1. In **Workspace**, choose **Why are first appointments taking so long?** Read the finding and open the evidence for the historical 21-day median.
-2. Select **Set a service goal**. Keep the 20-day goal, eight weeks, ₹2,00,000 and no permanent hiring. The default uses Standard search, four samples per scenario, Normal conditions and Demand +20%, and seed 74.
-3. Select **Test plans**. Future Explorer plays back the completed results. It shows the tested count, screens out plans that miss the checks and carries the qualifying campus into the comparison. In the wellbeing-centre close-up, use the opening queue marker and the booked and unused slot guides to compare campuses. **Skip animation** goes to the verdict. **Inspect futures** lets you change scenario and week.
-4. Open **Check longer waits**, then **Compare waits over 21 days**. In the prepared comparison, the two modeled medians are 21.4 and 21.1 days. Of completed first visits, 54.2% and 45.9%, respectively, waited over 21 days. Pending referrals have their own denominator.
-5. Open **Decision brief** and choose **Challenge this decision**. Change the budget to ₹1,85,000 and **Retest plans**. The original campus stays in view while the progress bar reports the live job. When zero plans qualify, open **Find a way forward** and use **Find on frontier** to inspect the excluded plan and its earlier evidence. Choose the ₹7,250 increase and authorize the new run to check qualification with a ₹1,92,250 cap. Scroll to the updated brief to inspect results and evidence.
+1. Choose **Use demo university**, continue, then **Connect demo database**. In Discover, read the leading finding and distinguish the competition scenario from the measured waiting list.
+2. Choose **Understand what’s happening**. Select new referrals, completed visits or advance cancellations. Each selection shows its own measurements, limits and evidence.
+3. Choose **Explore how we can help**, then **Try staffing and rebooking together**. Set a 20-day median first wait, eight weeks, ₹2,00,000 and no permanent hiring. Select **Explore possible futures**.
+4. Compare the campuses. Inspect higher demand and longer waits. In the decision brief, switch the **Future Lens** between historical records, no action and the selected plan. Open the timing comparison to see what waiting a week would cost in the model.
+5. **Challenge this decision** by reducing the budget to ₹1,85,000. Retest, then open **Find a way forward**. Inspect the previously tested option, select its funding change and authorize a new run.
+6. Review the recovered plan. Draft it, assign an owner and review date, then approve it locally. Reopen **Decide** after reloading to verify the saved record.
 
 ## Reproducible outcomes
 

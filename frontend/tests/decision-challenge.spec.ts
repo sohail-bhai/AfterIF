@@ -38,7 +38,7 @@ async function prepare(page: Page, days = '20') {
   await page.getByRole('button', { name: 'Set a service goal', exact: true }).click()
   await page.getByLabel('Target (days)', { exact: true }).fill(days)
   const save = captureRun(page)
-  await page.getByRole('button', { name: 'Test plans', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
   const previous = await save()
   const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })
   if (previous.result.candidates.filter(({ eligible }) => eligible).length > 1) {
@@ -114,7 +114,7 @@ test('a lower budget preserves the previous decision and can qualify a different
   await evidence.getByRole('button', { name: 'Close evidence receipts' }).click()
 
   await page.reload()
-  await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
   await expect(summary.getByRole('status')).toHaveText('A different plan qualifies')
   await expect(summary.getByLabel('Previous and updated projections')).toBeVisible()
   await expect(budget).toHaveValue('185000')
@@ -235,7 +235,7 @@ test('the linked frontier previews affordability and restores the inspected camp
   expect(tighter.result.qualifying_plan_id).toBeNull()
   const summary = page.getByRole('region', { name: 'Decision challenge' })
   await expect(summary.getByRole('status')).toHaveText('No plan qualifies')
-  await summary.getByRole('button', { name: 'Explore intervention frontier' }).click()
+  await summary.getByRole('button', { name: 'Compare cost and impact' }).click()
   const frontier = summary.getByRole('region', { name: 'Intervention frontier' })
   const field = frontier.getByRole('group', { name: 'Plot of cost and selected outcome' }).locator('.frontier-field')
   const rail = frontier.getByLabel('Plans with recorded cost only')
@@ -321,7 +321,7 @@ test('the linked frontier previews affordability and restores the inspected camp
   await expect(page.getByRole('button', { name: 'Approve in demo' })).toHaveCount(0)
 
   await page.reload()
-  await page.getByRole('button', { name: 'Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
   await expect(picker).toHaveValue(plan.plan.id)
   await expect(condition).toHaveValue('normal')
   await expect(budget).toHaveValue('192250')

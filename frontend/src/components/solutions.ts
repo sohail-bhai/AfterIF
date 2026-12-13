@@ -271,9 +271,10 @@ export function aggregateMeets(result: Simulation, plan: PlanResult) {
   return measured !== null && measured <= result.target.value
 }
 
-export function verdictFor(result: { run_meta: { status: string } }, plan: { eligible: boolean },
+export function verdictFor(result: { run_meta: { status: string } }, plan: { eligible: boolean } | undefined,
   aggregateMeets: boolean): Verdict {
   if (result.run_meta.status !== 'complete') return 'incomplete'
+  if (!plan) return 'not_tested'
   if (plan.eligible) return 'qualifies'
   return aggregateMeets ? 'promising' : 'insufficient'
 }

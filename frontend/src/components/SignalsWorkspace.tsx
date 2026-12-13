@@ -89,8 +89,10 @@ function Problem({ signal, open }: {signal: Signal; open: () => void}) {
   </article>
 }
 
-function ProblemDetail({signal,actions,close,factors,pool}: {signal: Signal; factors: Signal[]; pool: Signal[]; actions: Actions; close: () => void}) {
-  const [exploring, setExploring] = useState(!factors.length)
+function ProblemDetail({signal,actions,close,factors,pool,initialExploring = false}: {
+  signal: Signal; factors: Signal[]; pool: Signal[]; actions: Actions; close: () => void; initialExploring?: boolean
+}) {
+  const [exploring, setExploring] = useState(!factors.length || initialExploring)
   const [factor, setFactor] = useState(factors[0])
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => { dialog.current?.showModal() }, [])
@@ -143,10 +145,20 @@ function ProblemDetail({signal,actions,close,factors,pool}: {signal: Signal; fac
   </dialog>
 }
 
-export function SignalsWorkspace({ data, actions, refresh, workspace }: {
+export function SignalsWorkspace({ data, actions, refresh, workspace, restore, onRestoreHandled }: {
   data: Briefing; actions: Actions; refresh: () => void; workspace: () => void
+  restore?: { signal: Signal; solutions: boolean } | null; onRestoreHandled?: () => void
 }) {
   const [focus, setFocus] = useState<Signal | null>(null)
+  const [focusExploring, setFocusExploring] = useState(false)
+  useEffect(() => {
+    if (!restore) return
+    const all = [...data.signals, ...data.related]
+    const match = all.find((item) => item.id === restore.signal.id) ?? restore.signal
+    setFocus(match)
+    setFocusExploring(restore.solutions)
+    onRestoreHandled?.()
+  }, [data.related, data.signals, onRestoreHandled, restore])
   const [lead, ...others] = data.signals
   const queue = lead?.measures.find(m => m.label === 'Still waiting')
   const longWait = lead?.measures.find(m => m.label === 'Over 21 days')
@@ -165,7 +177,7 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
         <h2>{lead.title}</h2>
         {queue && queue.current > queue.previous ? <p>The waiting list grew from <b>{number.format(queue.previous)}</b> to <b>{number.format(queue.current)}</b> referrals in eight weeks.
           {longWait && <> Of those still waiting, <b>{number.format(longWait.current)}</b> have waited more than three weeks.</>}</p> : <p>{lead.summary}</p>}
-        <button className="button primary" onClick={() => setFocus(lead)}>
+        <button className="button primary" onClick={() => { setFocusExploring(false); setFocus(lead) }}>
           {lead.id === 'pressure' ? 'Understand what’s happening' : 'View solutions'} <ArrowRight size={16}/></button>
         <details><summary>What changed and why it matters</summary>
           <p>{lead.consequence} {lead.limitation}</p><Measures signal={lead}/><p>{lead.rule}</p>
@@ -176,11 +188,11 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
     <div className="sig-facts"><b>Track 05 · Scenario facts</b><span>40% rise in mental-health referrals</span>
       <span>Support fragmented across 12 departments</span><span>Typical first wait of three weeks</span></div>
     {!!others.length && <section className="sig-more"><h2>Where to act</h2>
-      {others.slice(0, 4).map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</section>}
+      {others.slice(0, 4).map(s => <Problem signal={s} key={s.id} open={() => { setFocusExploring(false); setFocus(s) }}/>)}</section>}
     {(!!data.related.length || others.length > 4) && <details className="sig-linked"><summary>Supporting patterns and additional findings</summary>
-      {[...data.related, ...others.slice(4)].map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</details>}
-    {focus && <ProblemDetail factors={focus.id === 'pressure' ? [...data.related, ...others].filter(item => ['flow','demand','capacity','intake','source'].includes(item.id)) : []}
-      pool={[...data.signals, ...data.related]} signal={focus} actions={actions} close={() => setFocus(null)}/>}
+      {[...data.related, ...others.slice(4)].map(s => <Problem signal={s} key={s.id} open={() => { setFocusExploring(false); setFocus(s) }}/>)}</details>}
+    {focus && <ProblemDetail key={focus.id + ':' + focusExploring} factors={focus.id === 'pressure' ? [...data.related, ...others].filter(item => ['flow','demand','capacity','intake','source'].includes(item.id)) : []}
+      pool={[...data.signals, ...data.related]} signal={focus} initialExploring={focusExploring} actions={actions} close={() => { setFocus(null); setFocusExploring(false) }}/>}
     <details className="sig-linked"><summary>How Signals prioritizes findings</summary>
       <p>Overlapping queue, demand and wait findings appear together. Sustained pressure across the pool comes first,
         then deteriorating waits, demand, process delays, interruptions, source gaps and slot reuse opportunities.

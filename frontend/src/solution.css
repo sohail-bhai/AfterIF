@@ -10,7 +10,7 @@
 
 .solution-mode { max-width: 1100px; margin: 0 auto; }
 .solution-topbar { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; margin-bottom: 18px; }
-.solution-origin { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; margin-bottom: 22px; }
+.solution-origin { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; color: var(--muted); font-size: 13px; margin-bottom: 22px; }
 .solution-origin b { color: var(--ink); font-weight: 580; }
 
 .solution-hero { padding: clamp(4px, 1vw, 10px) 0 8px; border-bottom: 1px solid var(--border); padding-bottom: 30px; }
@@ -55,9 +55,12 @@
 .solution-trail small { color: var(--muted); font-size: 12px; }
 .solution-trail li[data-verdict="qualifies"] { border-left: 3px solid var(--success-light); }
 .solution-trail li[data-verdict="promising"] { border-left: 3px solid #c98a2e; }
-.solution-trail li[data-verdict="insufficient"] { border-left: 3px solid var(--border); }
+.solution-trail li[data-verdict="insufficient"],
+.solution-trail li[data-verdict="not_tested"] { border-left: 3px solid var(--border-strong); }
+.solution-trail li[data-verdict="incomplete"] { border-left: 3px solid var(--amber-light); }
 .solution-trail li[data-active] { background: var(--surface-muted); }
 .trail-tag { color: var(--copper) !important; font-weight: 560; }
+.earlier-outcome, .outcome-anchor, .earlier-anchor { scroll-margin-top: 68px; }
 .earlier-outcome { margin-top: 18px; padding: clamp(18px, 2.4vw, 28px); border-left: 3px solid var(--primary); }
 .earlier-outcome .outcome-head h2 { font-size: clamp(19px, 1.7vw, 23px); margin-top: 4px; }
 .earlier-outcome .outcome-answer { max-width: 78ch; }
@@ -89,10 +92,17 @@
 .solution-progress ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; color: var(--muted); }
 .solution-progress li::before { content: '·'; margin-right: 8px; }
 
-.solution-excluded { margin-top: 30px; padding: clamp(18px, 2.4vw, 30px); border: 1px solid var(--border); border-left: 3px solid var(--amber-light); border-radius: 8px; background: var(--surface); }
+.solution-excluded { margin-top: 30px; padding: clamp(18px, 2.4vw, 30px); border: 1px solid var(--border); border-left: 3px solid var(--amber-light); border-radius: 8px; background: var(--surface); scroll-margin-top: 68px; }
+.solution-excluded .brief-state { margin-bottom: 6px; }
 .solution-excluded h2 { font-size: 20px; font-weight: 580; margin-bottom: 8px; }
 .solution-excluded p { font-size: 14px; color: var(--muted); max-width: 68ch; }
 .solution-excluded ul { margin: 12px 0 0; padding-left: 18px; font-size: 13px; color: var(--ink); }
+.focused-challenge { margin-top: 26px; scroll-margin-top: 68px; }
+.retained-historical { margin-top: 20px; }
+.earlier-exclusions { margin: 8px 0 14px; padding-left: 18px; font-size: 13px; color: var(--ink); }
+.outcome-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.historical-pill { background: var(--amber-soft); color: var(--amber); font-weight: 620; }
+.solution-outcome[data-historical] { border-style: dashed; border-color: var(--amber-light); }
 
 .solution-campus { margin-top: 34px; }
 .solution-campus h2 { font-size: clamp(19px, 1.7vw, 23px); font-weight: 580; letter-spacing: -.02em; }
@@ -103,7 +113,7 @@
 .solution-shifts h2 { font-size: clamp(19px, 1.7vw, 23px); font-weight: 580; letter-spacing: -.02em; }
 .solution-shifts p { font-size: 14px; color: var(--muted); margin-top: 8px; max-width: 74ch; }
 
-.solution-outcome { margin-top: 30px; padding: clamp(18px, 2.6vw, 34px); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.solution-outcome { margin-top: 30px; padding: clamp(18px, 2.6vw, 34px); border: 1px solid var(--border); border-radius: 10px; background: var(--surface); scroll-margin-top: 68px; }
 .solution-outcome[data-eligible] { border-color: color-mix(in srgb, var(--success-light) 55%, var(--border)); }
 .outcome-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; flex-wrap: wrap; }
 .solution-outcome h2 { font-size: clamp(22px, 2.1vw, 30px); font-weight: 575; letter-spacing: -.03em; margin-top: 10px; }

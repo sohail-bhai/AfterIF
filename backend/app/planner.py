@@ -147,12 +147,18 @@ def update_decision(text: str, context: Context) -> None:
         r"(\d[\d,]*(?:\.\d+)?)\s*(lakhs?|thousand|lacs?|crore|cr|k\b)?", text,
         )
     }
-    if re.search(r"\b(no (?:added |additional |extra )?budget|zero budget|without spending)\b", text):
+    if re.search(r"\b(?:no\s+(?:added\s+|additional\s+|extra\s+)?budget(?!\s*(?:cap|limit)\b)|zero\s+budget|without\s+spending)\b", text):
         budgets.add(0)
-    if len(budgets) > 1:
+    uncapped = bool(re.search(
+        r"\b(?:no\s+budget\s+(?:cap|limit)|without\s+(?:a\s+)?budget\s*(?:cap|limit)|unlimited\s+budget|remove\s+(?:the\s+)?budget\s*(?:cap|limit)?)\b",
+        text,
+    ))
+    if len(budgets) > 1 or (budgets and uncapped):
         raise Clarification("I found two budget limits in the question. Which limit should the comparison use?")
     if budgets:
         supplied["budget_inr"] = budgets.pop()
+    elif uncapped:
+        supplied["budget_inr"] = None
     cannot_hire = r"\b(?:cannot|can not|can['’]t) (?:hire|recruit) "
     hires = r"(?:anyone|anybody|(?:any )?(?:(?:new|more|additional|extra|temporary) )?(?:staff|employees?|counsellors?))"
     no_permanent = re.search(

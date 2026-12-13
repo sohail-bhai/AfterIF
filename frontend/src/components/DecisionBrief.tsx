@@ -52,7 +52,8 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
   const scale = tickStep * 4
   const preview = result.run_meta.mode === 'preview'
   const complete = result.run_meta.status === 'complete'
-  const noPlanPassed = !preview && complete && !result.candidates.some((candidate) => candidate.eligible)
+  const noPlansTested = !preview && complete && result.candidates.length === 0
+  const noPlanPassed = !preview && complete && !noPlansTested && !result.candidates.some((candidate) => candidate.eligible)
   const closest = noPlanPassed && option?.plan.id === result.closest_plan_id
   const canApprove = !preview && complete && option?.eligible === true
   const approvalWithheld = !stale && !preview && !canApprove
@@ -74,13 +75,15 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
     result.candidates.some((plan) => plan.target_fraction > 0) ? 'A plan met the goal and service limits in this preview.' :
       'No tested plan met the goal and service limits in this preview.'
   const specimen = option && result.run_meta.mode === 'parallel' ? campusThumbnail(option.plan) : undefined
-  const heading = stale ? 'Previous decision brief' : preview ? 'Quick preview' : noPlanPassed ? 'No plan qualified' :
-    canApprove && option.plan.id === result.qualifying_plan_id ? 'Recommended intervention' :
-      canApprove ? 'Qualified alternative' : 'Decision brief'
+  const heading = stale ? 'Previous decision brief' : preview ? 'Quick preview' : !complete ? 'Incomplete comparison' :
+    noPlansTested ? 'No plans tested' : noPlanPassed ? 'No plan qualified' :
+      canApprove && option?.plan.id === result.qualifying_plan_id ? 'Recommended intervention' :
+        canApprove ? 'Qualified alternative' : 'Decision brief'
   const summary = stale ? 'This result used the previous goal and limits. Test the new settings to check which plans pass.' :
     canApprove ? 'This plan met the goal and service checks on a fresh set of simulated conditions.' :
     preview ? previewOutcome + ' Use Explore possible futures to check more than one set of conditions.' :
     !complete ? 'Testing ended before we could confirm which plans passed.' :
+    noPlansTested ? 'Your limits ruled out every available plan before testing.' :
     firstMiss ? (firstMiss.status === 'fail' ? 'The plan missed the check for ' : 'The model could not assess the check for ') +
       checkLabel(firstMiss.name).toLowerCase() + '.' :
       option ? 'This plan did not pass every check needed for local review.' : 'Your limits ruled out every available plan before testing.'
@@ -103,7 +106,8 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
       </div>
       <div className="brief-headline">
         <span className="brief-state">{canApprove && !stale ? <CheckCircle2 size={17} /> : approvalWithheld ? <CircleAlert size={17} /> : <GitFork size={17} />}
-          {stale ? 'Needs a new test' : canApprove ? 'Eligible for local approval' : approvalWithheld ? 'Approval withheld' : option ? 'Tested plan' : 'No plans tested'}</span>
+          {stale ? 'Needs a new test' : canApprove ? 'Eligible for local approval' : !complete ? 'Incomplete' :
+            noPlansTested ? 'Not tested' : approvalWithheld ? 'Approval withheld' : option ? 'Tested plan' : 'No plans tested'}</span>
         <h3 data-brief-title>{option?.plan.label ?? 'Revisit the goal and limits'}</h3>
         {!approvalWithheld && <p>{summary}</p>}
       </div>
@@ -160,7 +164,7 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
       </dl>
       {result.run_meta.mode === 'parallel' && <ul className="brief-constraints" aria-label="Planning constraints">
         <li>{number.format(result.target.value)} {primary.unit} target</li><li>{result.target.horizon_weeks} weeks</li>
-        {constraints?.budget_inr != null && <li>{rupees.format(constraints.budget_inr)} budget</li>}
+        {constraints?.budget_inr != null ? <li>{rupees.format(constraints.budget_inr)} budget</li> : <li>No budget cap</li>}
         {constraints?.hiring_policy === 'no_permanent' && <li>No permanent hiring</li>}
         {constraints?.hiring_policy === 'none' && <li>No additional staffing</li>}
         {constraints?.max_temporary_staff != null && <li>Up to {constraints.max_temporary_staff} temporary staff</li>}

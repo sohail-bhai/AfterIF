@@ -63,6 +63,8 @@ function App() {
   const [origin, setOrigin] = useState<Signal | null>(null)
   const [option,setOption] = useState<Solution | undefined>()
   const [direct, setDirect] = useState(false)
+  const [chatSource, setChatSource] = useState<Exchange | null>(null)
+  const [signalReturn, setSignalReturn] = useState<{ signal: Signal; solutions: boolean } | null>(null)
   const [entry, setEntry] = useState<PlanningEntry | null>(readEntry)
   const [restoring, setRestoring] = useState(() => readEntry() !== null)
   const [navExpanded, setNavExpanded] = useState(false)
@@ -102,8 +104,10 @@ function App() {
   const selectedExchange = exchanges.find(({ answer }) => answer.message_id === selectedMessageId) ?? exchanges.at(-1)
   const selected = selectedExchange?.answer
   const contextPeriod = (scopeChanged ? overview?.scope : selected?.context.scope ?? overview?.scope)?.period
-  const planningContext = useMemo(() => selected && scopeChanged && overview ?
-    { ...selected.context, scope: overview.scope } : selected?.context, [selected, overview, scopeChanged])
+  const planningContext = useMemo(() => {
+    if (!chatSource) return undefined
+    return scopeChanged && overview ? { ...chatSource.answer.context, scope: overview.scope } : chatSource.answer.context
+  }, [chatSource, overview, scopeChanged])
 
   useEffect(() => {
     let active = true
@@ -210,13 +214,13 @@ function App() {
     nextScroll.current = null
   }, [page])
 
-  function showPage(next: Page, fromTop = false) {
+  function showPage(next: Page, fromTop = false, keepSignalReturn = false) {
     if (next === page) {
       if (fromTop) window.scrollTo({ top: 0, behavior: 'instant' })
       return
     }
+    if (next === 'signals' && !keepSignalReturn) setSignalReturn(null)
     if (next === 'signals' && profile) {
-      setBrief(null)
       setSignalError('')
     }
     scrollPositions.current[page] = window.scrollY
@@ -251,8 +255,7 @@ function App() {
           simulation_result_id: simulationId, trace_id: run, offline,
         }),
       })
-      setDirect(false)
-      if (!signal && origin && JSON.stringify(answer.context.scope) !== JSON.stringify(origin.context.scope)) setOrigin(null)
+      if (signal) setChatSource({ question, answer })
       setChatId(answer.conversation_id)
       sessionStorage.setItem(CHAT_KEY, answer.conversation_id)
       setExchanges((old) => [...old.slice(-23), { question, answer }])
@@ -271,7 +274,9 @@ function App() {
   }
 
   function fromSignal(signal: Signal, simulate: boolean, selectedOption?: Solution) {
+    setSignalReturn(null)
     if (!simulate) resetConversation()
+    setChatSource(null)
     setOrigin(signal)
     setOption(selectedOption)
     setDirect(simulate)
@@ -288,7 +293,9 @@ function App() {
 
   function resetConversation() {
     setOrigin(null)
+    setOption(undefined)
     setDirect(false)
+    setChatSource(null)
     setChatId(null)
     setExchanges([])
     setSelectedMessageId(null)
@@ -319,7 +326,7 @@ function App() {
     <label className="select-wrap">
       <CalendarDays size={16} /><span className="sr-only">Reporting window</span>
       <select value={weeks} disabled={busy || snapshotPending} onChange={(event) => {
-        setOrigin(null); setDirect(false); setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true)
+        setWeeks(Number(event.target.value)); setScopeChanged(true); setSnapshotPending(true)
       }}>
         {[4, 8, 12, 16, 24].map((item) => <option key={item} value={item}>Last {item} weeks</option>)}
       </select><ChevronDown size={14} className="select-chevron" />
@@ -327,7 +334,7 @@ function App() {
     <label className="select-wrap">
       <Search size={16} /><span className="sr-only">Source department</span>
       <select value={department} disabled={busy || snapshotPending} onChange={(event) => {
-        setOrigin(null); setDirect(false); setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true)
+        setDepartment(event.target.value); setScopeChanged(true); setSnapshotPending(true)
       }}>
         <option value="">All departments</option>
         {department.includes(',') && <option value={department}>{department.split(',').map(id =>
@@ -428,13 +435,14 @@ function App() {
             <SignalsWorkspace data={brief} actions={{ disabled: busy || simulationBusy || snapshotPending,
               investigate: signal => fromSignal(signal, false), prevent: (signal,key) => fromSignal(signal, true,key),
               compare: signal => { setOption(undefined); fromSignal(signal, true) }, proof: openProof }}
-              refresh={() => { setBrief(null); setSignalError(''); setOrigin(null); setDirect(false) }}
+              restore={signalReturn} onRestoreHandled={() => setSignalReturn(null)}
+              refresh={() => { setBrief(null); setSignalError(''); setSignalReturn(null); setOrigin(null); setOption(undefined); setDirect(false) }}
               workspace={() => showPage('overview', true)}/> :
             signalError ? <div role="alert">{signalError} <button className="text-button" onClick={() => {
               setSignalError(''); setRefresh(value => value + 1)
             }}>Retry</button></div> : <p role="status">Checking routine service records…</p>)}
           {origin && ((page === 'planning' && !option) || (page === 'overview' && !direct)) && <div className="sig-origin">
-            <button className="text-button" onClick={() => showPage('signals', true)}>Signals</button>
+            <button className="text-button" onClick={() => { setSignalReturn({ signal: origin, solutions: true }); showPage('signals', true, true) }}>Signals</button>
             <div><b>{origin.title} · {origin.scope_label}</b>
               {page === 'planning' && <p>{goalReason(origin.context.target)} Check the goal and limits, then explore possible futures.</p>}</div>
             <button className="text-button" onClick={() => openProof(origin.evidence_ids)}>Signal evidence</button>
@@ -454,7 +462,14 @@ function App() {
               onAsk={ask} onEvidence={openProof} progress={progress} pendingQuestion={pendingQuestion}
               onPlanning={(answer, source) => shareLayout('decision-question', source, () => {
                 flushSync(() => {
-                  setDirect(false)
+                  const returning = Boolean(answer.referenced_simulation_id && !answer.preview_result_id)
+                  if (!returning) {
+                    const matched = exchanges.find((item) => item.answer.message_id === answer.message_id) ?? { question: selectedExchange?.question ?? '', answer }
+                    setDirect(false)
+                    setOption(undefined)
+                    setOrigin(null)
+                    setChatSource(matched)
+                  }
                   setSelectedMessageId(answer.message_id)
                   showPage('planning', !answer.referenced_simulation_id || !!answer.preview_result_id)
                 })
@@ -516,11 +531,15 @@ function App() {
           </section>}
           {overview && metadata && <div hidden={page !== 'planning'}><Futures onThread={setPlanThread} overview={overview} departments={metadata.departments}
             solutionKey={origin && direct ? option : undefined} restoring={restoring} active={page === 'planning'}
-            originSignal={direct ? origin : null} signals={brief ? [...brief.signals, ...brief.related] : []}
-            onSolution={(key) => setOption(key)} onSignals={() => showPage('signals', true)}
-            context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}
-            originQuestion={direct ? undefined : selectedExchange?.question} onReturn={() => showPage('overview')}
-            chatResultId={direct || scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
+            originSignal={origin} originProblem={direct || origin ? origin?.title : chatSource?.question}
+            signals={brief ? [...brief.signals, ...brief.related] : []}
+            onSolution={(key) => setOption(key)} onSignals={() => {
+              if (origin) setSignalReturn({ signal: origin, solutions: true })
+              showPage('signals', true, true)
+            }}
+            context={direct && origin ? origin.context : planningContext ?? origin?.context} onBusyChange={setSimulationBusy}
+            originQuestion={direct ? undefined : chatSource?.question} onReturn={() => showPage('overview')}
+            chatResultId={direct || scopeChanged ? null : chatSource?.answer.preview_result_id ?? chatSource?.answer.referenced_simulation_id} onEvidence={openProof}
             onDiscuss={(result) => {
               showPage('overview', true)
               void ask('Explain the plan checks in this comparison.', result.id)

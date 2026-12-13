@@ -125,7 +125,7 @@ export function SolutionJourney({ info, planKey, signal, pool, setup, onSetup, o
           {info.capacity && <p>{info.capacity}</p>}
           {info.setting && <p>{info.setting}</p>}
           {info.startNote && <p>{info.startNote}</p>}
-          {plan && <p><b>Exact plan to test · {plan.label}.</b> Modeled cost {rupees.format(plan.modeled_cost_inr)} over
+          {plan && <p><b>Exact plan to test · {plan.label}.</b> Modeled cost {rupees.format(plan.modeled_cost_inr)} over{' '}
             {setup.weeks} weeks, starting {plan.lead_weeks ? 'week ' + (plan.lead_weeks + 1) : 'in week 1'}.</p>}
           <p className="subtle">The suggested goal comes from the agreed wellbeing review policy.
             The budget is a demonstration planning figure, not a university record.</p>
@@ -178,7 +178,7 @@ const TARGET_KEY: Record<GoalMetric, keyof Outcome> = {
   overdue_rate: 'overdue_rate',
 }
 
-export function SolutionOutcome({ result, plan, info, planKey, previous, disabled, stale, onEvidence, onDraft, onCompareAll, onSwitch, onEdit, onRemoved }: {
+export function SolutionOutcome({ result, plan, info, planKey, previous, disabled, stale, historical, archived, onEvidence, onDraft, onCompareAll, onSwitch, onEdit, onRemoved }: {
   result: Simulation
   plan: PlanResult
   info: SolutionInfo
@@ -186,6 +186,8 @@ export function SolutionOutcome({ result, plan, info, planKey, previous, disable
   previous?: Simulation | null
   disabled: boolean
   stale: boolean
+  historical?: { badge: string; note: string }
+  archived?: boolean
   onEvidence: (ids: string[]) => void
   onDraft: (plan: PlanResult) => void
   onCompareAll: () => void
@@ -200,6 +202,7 @@ export function SolutionOutcome({ result, plan, info, planKey, previous, disable
   const tested = after[key]
   const met = tested !== null && tested <= target.value
   const verdict = verdictFor(result, plan, met)
+  const canApprove = verdict === 'qualifies' && plan.eligible
   const failed = plan.guardrails.filter((gate) => gate.name !== 'Evidence' && gate.status !== 'pass')
   const extra = MEASURE_HEADLINE[planKey]
   const weak = plan.scenarios.filter((item) => item.target_fraction < ATTAINMENT_MINIMUM)
@@ -208,26 +211,33 @@ export function SolutionOutcome({ result, plan, info, planKey, previous, disable
   const priorGoal = priorPlan && priorKey ? priorPlan.outcome[priorKey] : null
   const priorUnit = previous ? GOAL_PLAIN[previous.target.metric].unit : ''
   const goalNote = verdict === 'promising' ? ' — but not every required check passed' : ''
-  return <section className="solution-outcome" aria-labelledby="solution-outcome-title" data-eligible={plan.eligible || undefined}
-    data-verdict={verdict}>
+  return <section className="solution-outcome" aria-labelledby="solution-outcome-title" data-eligible={canApprove || undefined}
+    data-verdict={verdict} data-historical={historical ? 'true' : undefined}>
     <header className="outcome-head">
       <div>
-        <span className={'brief-state ' + (verdict === 'qualifies' ? 'ok' : 'hold')}>
-          {verdict === 'qualifies' ? <ShieldCheck size={16} /> : <CircleAlert size={16} />}
-          {VERDICT_LABEL[verdict]}</span>
+        <div className="outcome-badges">
+          <span className={'brief-state ' + (verdict === 'qualifies' ? 'ok' : 'hold')}>
+            {verdict === 'qualifies' ? <ShieldCheck size={16} /> : <CircleAlert size={16} />}
+            {VERDICT_LABEL[verdict]}</span>
+          {historical && <span className="pill historical-pill">{historical.badge}</span>}
+        </div>
         <h2 id="solution-outcome-title">Does this solution help enough?</h2>
       </div>
       <button type="button" className="text-button" onClick={() => onEvidence([...result.baseline.evidence_ids, ...plan.evidence_ids])}>
         <ReceiptText size={16} /> Show evidence</button>
     </header>
+    {historical && <p className="plan-callout warning" role="status">{historical.note}</p>}
     <p className="outcome-answer">{verdict === 'qualifies'
       ? <><b>Yes.</b> {info.action} reaches the service goal and passes every required check, so it can go to local review.</>
       : verdict === 'promising'
-        ? <><b>Promising, but not reliable yet.</b> The average projection reaches the goal, but the result held in only
-          {plan.target_fraction >= ATTAINMENT_MINIMUM ? ' most' : ' some'} tested runs and at least one required check failed.</>
+        ? <><b>Promising, but not reliable yet.</b> The average projection reaches the goal, but {weak.length > 0
+          ? 'the result held in only ' + (plan.target_fraction >= ATTAINMENT_MINIMUM ? 'some stress conditions' : 'some tested runs') + ' and at least one required check failed.'
+          : 'at least one required check failed.'}</>
         : verdict === 'incomplete'
           ? <><b>Incomplete.</b> The run ended before the model could check every condition. The figures shown are partial.</>
-          : <><b>No.</b> The average projection stays short of the service goal. This solution alone does not close the gap.</>}</p>
+          : tested === null
+            ? <><b>Outcome unavailable.</b> Too few modeled first visits completed within the horizon to measure this goal.</>
+            : <><b>No.</b> The average projection stays short of the service goal. This solution alone does not close the gap.</>}</p>
     <p className="subtle outcome-tested">Tested · <b>{plan.plan.label}</b> over {result.target.horizon_weeks} weeks,
       {' '}{printDate(result.projected_start)}–{printDate(result.projected_end, true)} · {plan.scenarios.map((item) => item.label).join(', ')}.</p>
     <div className="outcome-figures">
@@ -249,10 +259,20 @@ export function SolutionOutcome({ result, plan, info, planKey, previous, disable
     <div className="outcome-goal">
       <h3>Against the goal</h3>
       <p>{goalSentence(target)}.</p>
-      <p>{verdict === 'insufficient' ? <b>The average projection misses this goal</b> : <b>The average projection reaches this goal</b>}
-        {tested !== null ? ' (' + value(tested, ' ' + GOAL_PLAIN[target.metric].unit) + ')' : ''}{goalNote}.</p>
+      {verdict === 'incomplete' ? (
+        <p><b>The run did not finish, so goal attainment is unconfirmed</b>
+          {tested !== null
+            ? ' (' + value(tested, ' ' + GOAL_PLAIN[target.metric].unit) + ' across partial runs — ' +
+              (met ? 'at or below the target value on partial runs only' : 'above the target value on partial runs') + ').'
+            : ' (no usable outcome measurement was completed before the run stopped).'}</p>
+      ) : tested === null ? (
+        <p><b>Outcome measurement is unavailable for this goal</b> (too few completed visits in the modeled horizon).</p>
+      ) : (
+        <p>{verdict === 'insufficient' ? <b>The average projection misses this goal</b> : <b>The average projection reaches this goal</b>}
+          {' (' + value(tested, ' ' + GOAL_PLAIN[target.metric].unit) + ')'}{goalNote}.</p>
+      )}
       <p className="subtle">A result qualifies only when the goal is reached in {Math.round(ATTAINMENT_MINIMUM * 100)}% or more
-        of the runs in every tested condition.</p>
+        of the runs in every tested condition{verdict === 'incomplete' ? ' and the full comparison completes.' : '.'}</p>
       {weak.length > 0 && <p className="outcome-attainment"><b>Where it fell short</b></p>}
       {weak.length > 0 && <ul className="outcome-attainment">
         {weak.map((item) => <li key={item.name}>{item.label} · goal reached in {number.format(item.target_fraction * 100)}% of runs</li>)}
@@ -267,14 +287,14 @@ export function SolutionOutcome({ result, plan, info, planKey, previous, disable
         <CheckBadge status={gate.status} /><b>{checkLabel(gate.name)}</b><span>{gate.explanation}</span></li>)}</ul>
     </div>
     <div className="outcome-next">
-      <h3>{plan.eligible ? 'What happens next?' : 'What could we try next?'}</h3>
-      {stale && <p className="plan-callout warning" role="status">
+      {!archived && <h3>{canApprove ? 'What happens next?' : 'What could we try next?'}</h3>}
+      {stale && !historical && <p className="plan-callout warning" role="status">
         These figures used the earlier goal or limits. Test the new settings before drafting or approving a decision.</p>}
-      {plan.eligible ? <div className="solution-actions">
-        <button type="button" className="button primary" disabled={disabled || stale} onClick={() => onDraft(plan)}>
+      {canApprove ? <div className="solution-actions">
+        <button type="button" className="button primary" disabled={disabled || stale || !!historical} onClick={() => onDraft(plan)}>
           <FileText size={16} /> Draft the action plan <ArrowRight size={16} /></button>
-        <button type="button" className="button ghost" onClick={onCompareAll}>Compare all solutions <ArrowRight size={16} /></button>
-      </div> : <div className="solution-actions">
+        {!archived && <button type="button" className="button ghost" onClick={onCompareAll}>Compare all solutions <ArrowRight size={16} /></button>}
+      </div> : !archived ? <div className="solution-actions">
         {planKey !== 'staff' && <button type="button" className="button secondary" disabled={disabled} onClick={() => onSwitch('staff')}>
           Compare with temporary staffing</button>}
         {planKey !== 'combined' && <button type="button" className="button secondary" disabled={disabled} onClick={() => onSwitch('combined')}>
@@ -282,14 +302,14 @@ export function SolutionOutcome({ result, plan, info, planKey, previous, disable
         <button type="button" className="button secondary" disabled={disabled} onClick={onEdit}>Change the goal or budget</button>
         <button type="button" className="button ghost" onClick={onCompareAll}>See all tested alternatives <ArrowRight size={16} /></button>
         <button type="button" className="text-button" onClick={onRemoved}>Clear this test</button>
-      </div>}
+      </div> : null}
       {failed.length > 0 && <p className="subtle">First check missed · <b>{checkLabel(failed[0].name)}</b>. {failed[0].explanation}</p>}
     </div>
     <details className="outcome-details">
       <summary>How this test was run</summary>
       <dl>
         <div><dt>Plan tested</dt><dd>{plan.plan.label} · {plan.plan.id}</dd></div>
-        <div><dt>Runs</dt><dd>{plan.scenarios.reduce((sum, item) => sum + item.samples, 0)} paired runs per condition ·
+        <div><dt>Runs</dt><dd>{plan.scenarios.reduce((sum, item) => sum + item.samples, 0)} paired screening futures ({result.run_meta.actual_runs} of {result.run_meta.planned_runs} planned runs) ·
           seed {result.run_meta.seed}</dd></div>
         <div><dt>Model</dt><dd>{result.run_meta.model_version} · dataset {result.run_meta.dataset_version}</dd></div>
         <div><dt>Goal reached in</dt><dd>{number.format(plan.target_fraction * 100)}% of all tested runs</dd></div>

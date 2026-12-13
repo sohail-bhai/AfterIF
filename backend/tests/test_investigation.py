@@ -156,3 +156,10 @@ def test_conflicting_budget_and_simulation_followup(demo):
     assert conflict["status"] == "needs_clarification"
     assert conflict["context"]["constraints"]["budget_inr"] == 200_000
     assert not conflict["preview_result_id"]
+
+
+def test_unlimited_and_zero_budget_phrases_stay_distinct(demo):
+    uncapped = ask(demo, "Can we reduce median first wait to 20 days in 8 weeks with no budget cap?")
+    assert uncapped["context"]["constraints"]["budget_inr"] is None
+    zero_capped = ask(demo, "Can we reduce median first wait to 20 days in 8 weeks with zero budget?")
+    assert zero_capped["context"]["constraints"]["budget_inr"] == 0

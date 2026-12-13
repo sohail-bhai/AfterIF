@@ -51,3 +51,41 @@ def test_budget_rescue_never_bypasses_a_hiring_or_lead_time_limit(tmp_path):
     repriced = requested.constraints.model_copy(update={"budget_inr": int(proposal.value)})
     assert plan.temporary_staff == 0 and plan.lead_weeks == 0
     assert not static_rejections(plan, repriced, requested.target.horizon_weeks)
+
+
+def test_unlimited_budget_rescue_never_invents_a_budget_cap(tmp_path):
+    repository = Repository(tmp_path / "unlimited.sqlite3")
+    request = JobRequest(
+        target=Goal(metric="median_first_wait_days", value=10),
+        scope=week_scope(repository.dataset.as_of),
+        baseline_version=repository.dataset.version,
+        constraints=Constraints(budget_inr=None, hiring_policy="no_permanent"),
+        scenario_set=[Scenario(name="normal"), Scenario(name="high_demand")],
+        samples_per_plan=2,
+    )
+    saved = compare(repository, prepare(repository, request))
+    assert saved.qualifying_plan_id is None
+    assert not saved.rejected
+    options = rescue_options(saved)
+    assert options.effective_budget_inr is None
+    assert all(item.kind != "budget" for item in options.options)
+
+
+def test_zero_budget_keeps_zero_funding_and_quotes_cheapest_feasible_plan(tmp_path):
+    repository = Repository(tmp_path / "zero-budget.sqlite3")
+    request = JobRequest(
+        target=Goal(metric="median_first_wait_days", value=20),
+        scope=week_scope(repository.dataset.as_of),
+        baseline_version=repository.dataset.version,
+        constraints=Constraints(budget_inr=0, hiring_policy="no_permanent"),
+        scenario_set=[Scenario(name="normal"), Scenario(name="high_demand")],
+        samples_per_plan=2,
+    )
+    saved = compare(repository, prepare(repository, request))
+    assert not saved.candidates
+    assert len(saved.rejected) == 19
+    options = rescue_options(saved)
+    assert options.effective_budget_inr == 0
+    budget = next(item for item in options.options if item.kind == "budget")
+    assert budget.value == 14_250
+    assert not budget.validated_before

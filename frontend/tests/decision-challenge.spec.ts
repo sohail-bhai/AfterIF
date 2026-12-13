@@ -398,3 +398,66 @@ for (const scenario of [
     await expect(summary.getByLabel('Previous and updated projections')).toBeVisible()
   })
 }
+
+test('empty budget means no cap and zero budget means zero funding across charts, rescue and challenges', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Explore', exact: true }).click()
+  const goal = page.getByLabel('Goal value (days)', { exact: true })
+  const budget = page.getByLabel('Planning budget (INR)', { exact: true })
+  await goal.fill('10')
+  await budget.fill('')
+  await expect(page.getByText('Planning budget · no cap')).toBeVisible()
+
+  const saveUnlimited = captureRun(page)
+  await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
+  const unlimited = await saveUnlimited()
+  expect(unlimited.input.constraints.budget_inr).toBeNull()
+  expect(unlimited.result.rejected).toHaveLength(0)
+
+  const lab = page.getByRole('region', { name: 'Explore possible futures laboratory' })
+  await lab.getByRole('button', { name: 'Review the result', exact: true }).click()
+  const brief = page.getByRole('region', { name: 'No plan qualified' })
+  await expect(brief.getByText('No budget cap', { exact: true })).toBeVisible()
+
+  const rescuePromise = page.waitForResponse((response) => response.url().endsWith('/rescue'))
+  await brief.getByRole('button', { name: 'Find a way forward' }).click()
+  const rescueData = await (await rescuePromise).json() as { effective_budget_inr: number | null; options: { kind: string }[] }
+  expect(rescueData.effective_budget_inr).toBeNull()
+  expect(rescueData.options.some((item) => item.kind === 'budget')).toBe(false)
+
+  await brief.getByRole('button', { name: 'Compare cost and impact' }).click()
+  const frontier = page.getByRole('region', { name: 'Intervention frontier' })
+  await expect(frontier.getByText('No budget cap', { exact: true })).toBeVisible()
+  await expect(frontier.locator('.frontier-budget')).toHaveCount(0)
+
+  await goal.fill('40')
+  const saveUnlimitedQualifies = captureRun(page)
+  await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
+  await saveUnlimitedQualifies()
+  await lab.getByRole('button', { name: 'Compare the plans', exact: true }).click()
+  await lab.getByRole('navigation', { name: 'Playback stages' }).getByRole('button', { name: 'Decide', exact: true }).click()
+  await lab.getByRole('button', { name: 'Review the result', exact: true }).click()
+  const editor = await openChallenge(page, page.getByRole('region', { name: 'Recommended intervention' }), 'Reduce the available budget')
+  await expect(editor.getByText('No cap', { exact: true })).toBeVisible()
+  await editor.getByRole('button', { name: 'Close challenge' }).click()
+
+  await goal.fill('20')
+  await budget.fill('0')
+  const saveZero = captureRun(page)
+  await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
+  const zero = await saveZero()
+  expect(zero.input.constraints.budget_inr).toBe(0)
+  expect(zero.result.candidates).toHaveLength(0)
+  expect(zero.result.rejected).toHaveLength(19)
+
+  await lab.getByRole('button', { name: 'Review the result', exact: true }).click()
+  const zeroBrief = page.getByRole('region', { name: 'No plans tested' })
+  await expect(zeroBrief.getByText('₹0 budget', { exact: true })).toBeVisible()
+  const zeroRescuePromise = page.waitForResponse((response) => response.url().endsWith('/rescue'))
+  await zeroBrief.getByRole('button', { name: 'Find a way forward' }).click()
+  const zeroRescue = await (await zeroRescuePromise).json() as { effective_budget_inr: number | null; options: { kind: string; value: number }[] }
+  expect(zeroRescue.effective_budget_inr).toBe(0)
+  expect(zeroRescue.options.find((item) => item.kind === 'budget')?.value).toBe(14250)
+  await expect(zeroBrief.getByRole('region', { name: 'Find a way forward' }).getByText('₹14,250 more')).toBeVisible()
+})

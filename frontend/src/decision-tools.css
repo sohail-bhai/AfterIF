@@ -59,6 +59,7 @@
 .frontier-conditions { margin-block-start: 8px; }
 .frontier-conditions span { display: inline-flex; align-items: center; gap: 5px; }
 .frontier-conditions span::before { content: ""; width: 12px; border-block-start: 1px dashed var(--slate); }
+.frontier-conditions .frontier-no-cap::before { display: none; }
 .frontier-conditions [data-guide="tested"]::before { border-color: var(--copper); }
 .frontier-graph { margin: 16px 29px 7px 31px; }
 .frontier-graph[data-budget-editable] { margin-block-start: 37px; }

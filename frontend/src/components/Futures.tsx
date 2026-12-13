@@ -78,7 +78,9 @@ function inputsFrom(context: Context | undefined, seed: number): Inputs {
     metric: context?.target?.metric ?? 'median_first_wait_days',
     value: String(context?.target?.value ?? 20),
     weeks: String(context?.target?.horizon_weeks ?? 8),
-    budget: String(context?.constraints.budget_inr ?? 200000),
+    budget: context?.target
+      ? (context.constraints.budget_inr != null ? String(context.constraints.budget_inr) : '')
+      : String(context?.constraints.budget_inr ?? 200000),
     hiring: context?.constraints.hiring_policy ?? 'no_permanent',
     lead: context?.constraints.max_lead_weeks?.toString() ?? '',
     overtime: context?.constraints.max_overtime_hours?.toString() ?? '',
@@ -104,7 +106,10 @@ function spec(name: ScenarioName, form: Inputs): Scenario {
 }
 
 type RunMode = 'preview' | 'parallel'
-type Submission = { id: string; context: string; form: Inputs; key: string; challenge?: ChallengeSource; focus?: PlanFocus }
+type Submission = {
+  id: string; context: string; form: Inputs; key: string; challenge?: ChallengeSource; focus?: PlanFocus
+  solution?: Solution; problem?: string
+}
 type TrailRef = {
   id: string; key: string | null; label: string; verdict: TrailItem['verdict']; planId?: string
   solution?: Solution; problem?: string; setup?: TrailSetup
@@ -139,7 +144,7 @@ function payloadFor(form: Inputs, scope: Scope, version: string, mode: RunMode, 
     scope,
     ...(focus ? { focus } : {}),
     constraints: {
-      budget_inr: form.budget ? Number(form.budget) : null,
+      budget_inr: form.budget.trim() === '' ? null : Number(form.budget),
       hiring_policy: form.hiring, max_lead_weeks: form.lead ? Number(form.lead) : null,
       max_overtime_hours: form.overtime ? Number(form.overtime) : null,
       max_temporary_staff: form.maxStaff ? Number(form.maxStaff) : null,
@@ -163,7 +168,7 @@ const assumptionNumber = new Intl.NumberFormat('en-IN', { maximumFractionDigits:
 export const goalText = (goal: Goal) => METRICS[goal.metric].label + ' ≤ ' + number.format(goal.value) + ' ' + METRICS[goal.metric].unit
 
 function challengeOptions(form: Inputs): AssumptionOption[] {
-  const budget = form.budget === '' ? null : Number(form.budget)
+  const budget = form.budget.trim() === '' ? null : Number(form.budget)
   const custom = form.deepScenarios.includes('custom')
   const demand = custom ? Number(form.shockDemand) : 0
   const shortage = custom ? Number(form.shockStaff) : 0
@@ -207,12 +212,44 @@ function changeAssumption(form: Inputs, id: Assumption, value: string): Inputs {
     shockStaff: id === 'shortage' ? value : custom ? form.shockStaff : '0' }
 }
 
+function settingsChange(previous: Simulation, next: Inputs): AssumptionChange {
+  const oldBudget = previous.planning_context?.constraints.budget_inr
+  const oldBudgetStr = oldBudget !== null && oldBudget !== undefined ? String(oldBudget) : ''
+  const nextBudgetStr = next.budget.trim()
+  const nextBudgetLabel = nextBudgetStr === '' ? 'No cap' : rupees.format(Number(nextBudgetStr))
+  const oldBudgetLabel = oldBudget != null ? rupees.format(oldBudget) : 'No cap'
+  const oldGoal = String(previous.target.value)
+  const oldWeeks = String(previous.target.horizon_weeks)
+  const oldHiring = previous.planning_context?.constraints.hiring_policy ?? 'no_permanent'
+  const changed: string[] = []
+  if (nextBudgetStr !== oldBudgetStr) changed.push('budget')
+  if (next.value !== oldGoal || next.metric !== previous.target.metric) changed.push('goal')
+  if (next.weeks !== oldWeeks) changed.push('horizon')
+  if (next.hiring !== oldHiring) changed.push('staffing rule')
+  if (changed.length === 1 && changed[0] === 'budget') {
+    return { label: 'Budget', before: oldBudgetLabel, after: nextBudgetLabel }
+  }
+  if (changed.length === 1 && changed[0] === 'goal') {
+    return {
+      label: METRICS[next.metric].label,
+      before: oldGoal + ' ' + METRICS[previous.target.metric].unit,
+      after: next.value + ' ' + METRICS[next.metric].unit,
+    }
+  }
+  return {
+    label: changed.length ? 'Revised ' + changed.join(', ') : 'Test settings',
+    before: `${oldBudgetLabel} · ${oldGoal} ${METRICS[previous.target.metric].unit} · ${oldWeeks}w`,
+    after: `${nextBudgetLabel} · ${next.value} ${METRICS[next.metric].unit} · ${next.weeks}w`,
+  }
+}
+
 type FuturesProps = {
   onThread: (summary: string) => void
   solutionKey?: Solution
   /** The saved planning entry is still being applied, so a solution change is not a user action. */
   restoring?: boolean
   originSignal?: Signal | null
+  originProblem?: string
   signals?: Signal[]
   onSolution?: (key: Solution) => void
   overview: Overview
@@ -229,7 +266,7 @@ type FuturesProps = {
   onBusyChange: (busy: boolean) => void
 }
 
-export function Futures({ onThread, solutionKey, restoring, originSignal, signals = [], onSolution, overview, departments, active, context, chatResultId, originQuestion, onReturn, onSignals, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
+export function Futures({ onThread, solutionKey, restoring, originSignal, originProblem, signals = [], onSolution, overview, departments, active, context, chatResultId, originQuestion, onReturn, onSignals, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
   const scope = context?.scope ?? overview.scope
   const version = overview.dataset.version
   const contextKey = JSON.stringify([context ?? null, scope, version])
@@ -277,6 +314,8 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
   const appliedChat = useRef<string | null>(null)
   const runRevision = useRef(0)
   const reportRef = useRef<HTMLDivElement>(null)
+  const challengeRef = useRef<HTMLDivElement>(null)
+  const earlierRef = useRef<HTMLDivElement>(null)
   const labRef = useRef<HTMLDivElement>(null)
   const launchMark = useRef<HTMLSpanElement>(null)
   const goalField = useRef<HTMLLabelElement>(null)
@@ -290,12 +329,22 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
   const disabled = busy || running || awaitingResult
   const stale = result && resultKey !== JSON.stringify(payloadFor(form, scope, version, result.run_meta.mode, focus))
 
+  const activeProblem = originProblem ?? originSignal?.title ?? originQuestion
+
   /** Every finished test keeps its own settings and result for later reading. Anonymous runs are ignored. */
-  const remember = useCallback((done: Simulation, key: string | null, activeSolution?: Solution) => {
-    const item = trailItemFor(done, key, activeSolution, originSignal?.title)
+  const remember = useCallback((done: Simulation, key: string | null, activeSolution?: Solution, problemLabel?: string) => {
+    const item = trailItemFor(done, key, activeSolution, problemLabel ?? activeProblem)
     if (!item) return
-    setTrail((old) => old.some((entry) => entry.result.id === item.result.id) ? old : [...old, item].slice(-12))
-  }, [originSignal?.title])
+    setTrail((old) => {
+      const existing = old.find((entry) => entry.result.id === item.result.id)
+      if (existing) {
+        return old.map((entry) => entry.result.id === item.result.id
+          ? { ...item, solution: item.solution ?? entry.solution, problem: item.problem ?? entry.problem }
+          : entry)
+      }
+      return [...old, item].slice(-12)
+    })
+  }, [activeProblem])
 
   useEffect(() => { onBusyChange(disabled) }, [disabled, onBusyChange])
 
@@ -305,7 +354,7 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
     let live = true
     async function restore() {
       if (savedPlan) {
-        const restored = (await Promise.all(savedPlan.trail.slice(0, 12).map(async (ref) => {
+        const restored = (await Promise.all(savedPlan.trail.slice(-12).map(async (ref) => {
           try {
             const item = await api<Simulation>('/simulations/results/' + ref.id)
             if (!live || item.run_meta.dataset_version !== version) return null
@@ -314,7 +363,15 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
             return null
           }
         }))).filter((item): item is TrailItem => item !== null)
-        if (live) setTrail(restored)
+        if (live) {
+          setTrail((current) => {
+            const merged = [...restored]
+            for (const entry of current) {
+              if (!merged.some((existing) => existing.result.id === entry.result.id)) merged.push(entry)
+            }
+            return merged.slice(-12)
+          })
+        }
         if (live && savedPlan.result && !sessionStorage.getItem(SAVED_JOB)) {
           try {
             const item = await api<Simulation>('/simulations/results/' + savedPlan.result.id)
@@ -380,9 +437,11 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
     }
     setCompareAll(!solutionKey)
     setResult(null)
+    setResultKey(null)
     setJob(null)
     setSelected(null)
     setPrior(null)
+    setChallenge(null)
     setEarlier(null)
     setError('')
     setReviewView('brief')
@@ -495,7 +554,10 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
       if (!active || revision !== runRevision.current || (appliedChat.current != null && initiatedJob.current !== activeId && !matching?.challenge)) return
       const applyResult = () => {
         setResult(saved)
-        if (initiatedJob.current === activeId) remember(saved, matching?.key ?? null, solutionKey)
+        if (matching || initiatedJob.current === activeId) {
+          remember(saved, matching?.key ?? null, matching?.solution ?? (saved.focus_plan_id ? solutionKey : undefined),
+            matching?.problem ?? activeProblem)
+        }
         // Only a focused run may select a plan by solution identity. A broad search presents its own
         // ranking, so an earlier solution match can never displace the best qualifying plan.
         const suggested = saved.focus_plan_id
@@ -514,11 +576,16 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
         return
       }
       if (matching?.challenge) {
-        const surface = () => reportRef.current?.querySelector<HTMLElement>('[data-challenge-update]') ?? null
+        const surface = () => (reportRef.current ?? challengeRef.current)?.querySelector<HTMLElement>('[data-challenge-update]') ?? null
         return shareLayout('challenge-update', surface(), () => {
           if (active && revision === runRevision.current) flushSync(applyResult)
           return surface()
         })
+      }
+      if (initiatedJob.current === activeId && (saved.focus_plan_id || matching?.focus)) {
+        flushSync(applyResult)
+        focusSection(outcomeAnchor.current ?? excludedRef.current)
+        return
       }
       applyResult()
     }).catch((failure: unknown) => { if (active) setError(displayError(failure)) })
@@ -589,7 +656,7 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
       } else {
         if (linked) {
           flushSync(() => { setPendingMode(runMode); setChallenge(linked) })
-          focusSection(reportRef.current)
+          focusSection(focusPlan ? challengeRef.current : reportRef.current)
         } else {
           const plate = () => labRef.current?.querySelector<HTMLElement>('[data-model-plate]') ?? null
           await shareLayout('model-plate', plate(), () => {
@@ -605,7 +672,10 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
           ])
         }
         const queued = await api<Job>('/simulations/jobs', { method: 'POST', body: key })
-        const submitted: Submission = { id: queued.id, context: contextKey, form: values, key, challenge: linked?.source, focus: focusPlan }
+        const submitted: Submission = {
+          id: queued.id, context: contextKey, form: values, key, challenge: linked?.source, focus: focusPlan,
+          solution: focusPlan ? solutionKey : undefined, problem: activeProblem,
+        }
         submission.current = submitted
         initiatedJob.current = queued.id
         if (!linked) setChallenge(null)
@@ -675,15 +745,16 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
     else if (result?.run_meta.mode === 'preview') status = 'Preview only'
     else if (result) status = choice?.eligible ? 'Ready for decision review' : 'Review the tested plan'
     onThread([METRICS[form.metric].label + ' ≤ ' + form.value + ' ' + METRICS[form.metric].unit, form.weeks + ' weeks',
-      form.budget ? rupees.format(Number(form.budget)) + ' budget' : 'No budget cap', status].join(' · '))
+      form.budget.trim() !== '' ? rupees.format(Number(form.budget)) + ' budget' : 'No budget cap', status].join(' · '))
   }, [onThread, form.metric, form.value, form.weeks, form.budget, busy, running, stale, result, choice])
   const mayChallenge = !stale && !disabled && !!choice?.eligible && result?.run_meta.mode === 'parallel' && result.run_meta.status === 'complete'
-  const updated = challenge && !busy && result && resultKey === challenge.key ? result : null
-  const showResults = !!result && (!challenge || !!updated) && !result.focus_plan_id
-  const challengeJob = job && challenge?.key === submission.current?.key && job.id === submission.current?.id ? job : null
-  const completedParallel = showResults && result?.run_meta.mode === 'parallel' && result.run_meta.status === 'complete'
-  const canTestBudget = !!(completedParallel && !stale && !disabled && result?.planning_context)
-  const canRescue = canTestBudget && !result?.candidates.some(({ eligible }) => eligible)
+  const activeBroadChallenge = challenge && !challenge.source.focused ? challenge : null
+  const broadUpdated = activeBroadChallenge && !busy && result && resultKey === activeBroadChallenge.key ? result : null
+  const broadShowResults = !!result && (!activeBroadChallenge || !!broadUpdated) && !result.focus_plan_id
+  const broadChallengeJob = job && activeBroadChallenge?.key === submission.current?.key && job.id === submission.current?.id ? job : null
+  const broadCompletedParallel = broadShowResults && result?.run_meta.mode === 'parallel' && result.run_meta.status === 'complete'
+  const broadCanTestBudget = !!(broadCompletedParallel && !stale && !disabled && result?.planning_context)
+  const broadCanRescue = broadCanTestBudget && !result?.candidates.some(({ eligible }) => eligible)
 
   function testChallenge(id: Assumption, value: string, change: AssumptionChange) {
     if (!mayChallenge || !result || !choice) return
@@ -695,7 +766,7 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
   }
 
   function authorizeRescue(option: RescueOption, change: AssumptionChange) {
-    if (!result || !canRescue || (option.kind !== 'staffing' && option.value === null)) return
+    if (!result || !broadCanRescue || (option.kind !== 'staffing' && option.value === null)) return
     const next = { ...form }
     if (option.kind === 'staffing') next.searchDepth = 'deep'
     if (option.kind === 'budget') next.budget = String(option.value)
@@ -703,26 +774,26 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
     if (option.kind === 'timeline') next.weeks = String(option.value)
     const prior = preferredPlan(result) ?? result.baseline
     const source: ChallengeSource = {
-      resultId: challenge?.source.resultId ?? result.id,
-      planId: challenge?.source.planId ?? prior.plan.id,
-      planLabel: challenge?.source.planLabel ?? prior.plan.label,
-      wasQualified: challenge ? challenge.source.wasQualified : prior.eligible,
+      resultId: activeBroadChallenge?.source.resultId ?? result.id,
+      planId: activeBroadChallenge?.source.planId ?? prior.plan.id,
+      planLabel: activeBroadChallenge?.source.planLabel ?? prior.plan.label,
+      wasQualified: activeBroadChallenge ? activeBroadChallenge.source.wasQualified : prior.eligible,
       change,
       rescue: { planId: option.plan_id, wasExcluded: result.rejected.some(({ plan }) => plan.id === option.plan_id) },
     }
     setForm(next)
-    void run('parallel', next, { source, previous: challenge ? challenge.previous : result })
+    void run('parallel', next, { source, previous: activeBroadChallenge ? activeBroadChallenge.previous : result })
   }
 
   function testFrontierBudget(budget: number, planId: string, condition?: ScenarioName) {
-    if (!result || !canTestBudget || submitting.current || !Number.isInteger(budget) || budget < 0 || budget > MAX_BUDGET_INR) return
+    if (!result || !broadCanTestBudget || submitting.current || !result.planning_context || !Number.isInteger(budget) || budget < 0 || budget > MAX_BUDGET_INR) return
     const before = effectiveBudget(result)
-    if (before === null || before === budget) return
+    if (before === budget) return
     const next = changeAssumption(form, 'budget', String(budget))
     const previous = choice?.eligible ? choice : preferredPlan(result) ?? result.baseline
     const source: ChallengeSource = {
       resultId: result.id, planId: previous.plan.id, planLabel: previous.plan.label, wasQualified: previous.eligible,
-      change: { label: 'Budget', before: rupees.format(before), after: rupees.format(budget) },
+      change: { label: 'Budget', before: before === null ? 'No cap' : rupees.format(before), after: rupees.format(budget) },
       frontier: { planId, condition, wasExcluded: result.rejected.some(({ plan }) => plan.id === planId) },
     }
     setForm(next)
@@ -734,15 +805,16 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
   const focusRejected = result?.focus_plan_id && !focusedPlan
     ? result.rejected.find((row) => row.plan.id === result.focus_plan_id) : undefined
   const outcomeAnchor = useRef<HTMLDivElement>(null)
+  const excludedRef = useRef<HTMLElement>(null)
   const revealOutcome = () => {
     const panel = outcomeAnchor.current
     if (!panel) return
     panel.scrollIntoView({ block: 'start', behavior: 'instant' })
     panel.querySelector<HTMLElement>('h2')?.focus({ preventScroll: true })
   }
-  const decisionTools = completedParallel && result ? <DecisionTools key={result.id} result={result} reference={challenge?.previous}
-    canRescue={canRescue} resume={challenge?.source.frontier} rescue={challenge?.source.rescue}
-    onAuthorize={authorizeRescue} onTestBudget={canTestBudget ? testFrontierBudget : undefined} onEdit={editGoal} onEvidence={onEvidence} /> : null
+  const broadTools = broadCompletedParallel && result ? <DecisionTools key={result.id} result={result} reference={activeBroadChallenge?.previous}
+    canRescue={broadCanRescue} resume={activeBroadChallenge?.source.frontier} rescue={activeBroadChallenge?.source.rescue}
+    onAuthorize={authorizeRescue} onTestBudget={broadCanTestBudget ? testFrontierBudget : undefined} onEdit={editGoal} onEvidence={onEvidence} /> : null
 
   const trailPanel = trail.length > 0 ? <section className="solution-trail" aria-label="Decision trail">
     <h2>Earlier tests</h2>
@@ -750,23 +822,30 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
       const shown = item.result.candidates.find((row) => row.plan.id === item.planId)
       const measured = shown?.outcome[TARGET_OUTCOME[item.setup.metric]] ?? null
       const differences = trailDifferences(item, result)
-      const active = item.result.id === result?.id
+      const activeItem = item.result.id === result?.id
       const title = item.solution ? solution(item.solution)?.action : 'Comparison'
-      return <li key={item.result.id} data-verdict={item.verdict} data-active={active || undefined}>
+      const summaryLine = item.verdict === 'not_tested'
+        ? VERDICT_LABEL[item.verdict] +
+          (item.modeledCostInr != null ? ' · ' + rupees.format(item.modeledCostInr) + ' modeled' : '') +
+          (item.exclusionReasons[0] ? ' · ' + item.exclusionReasons[0] : '')
+        : VERDICT_LABEL[item.verdict] +
+          ' · ' + (measured === null ? 'No measured goal' : number.format(Math.round(measured * 10) / 10) + ' ' + GOAL_PLAIN[item.setup.metric].unit) +
+          ' · ' + (shown ? rupees.format(shown.plan.modeled_cost_inr) : '—') + ' modeled'
+      return <li key={item.result.id} data-verdict={item.verdict} data-active={activeItem || undefined}>
         <span><b>{title && title !== item.label ? title + ' · ' : ''}{item.label}</b>
-          <small>{VERDICT_LABEL[item.verdict]}
-            {' '}· {measured === null ? 'No measured goal' : number.format(Math.round(measured * 10) / 10) + ' ' + GOAL_PLAIN[item.setup.metric].unit}
-            {' '}· {shown ? rupees.format(shown.plan.modeled_cost_inr) : '—'} modeled
-            {' '}· {printDate(item.result.projected_start)}–{printDate(item.result.projected_end, true)}</small>
-          {active ? <small className="trail-tag">Current test</small> : differences.length > 0 &&
+          <small>{summaryLine} · {printDate(item.result.projected_start)}–{printDate(item.result.projected_end, true)}</small>
+          {activeItem ? <small className="trail-tag">Current test</small> : differences.length > 0 &&
             <small className="trail-tag">Not directly comparable · different {differences.join(', ')}</small>}</span>
-        <button type="button" className="text-button" onClick={() => setEarlier(item)}>Reopen</button>
+        <button type="button" className="text-button" onClick={() => {
+          setEarlier(item)
+          requestAnimationFrame(() => earlierRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' }))
+        }}>Reopen</button>
       </li>
     })}</ol>
-    <p className="subtle">Each test kept its own goal, budget and conditions. Reopen one to read its settings and figures.</p>
+    <p className="subtle">This demo keeps the latest 12 completed tests in this browser tab, each with its own goal, budget and conditions. Reopen one to read its settings and figures.</p>
   </section> : null
   const earlierPanel = earlier
-    ? <TrailOutcome item={earlier} onClose={() => setEarlier(null)} onEvidence={onEvidence} /> : null
+    ? <div ref={earlierRef} tabIndex={-1} className="earlier-anchor"><TrailOutcome item={earlier} onClose={() => setEarlier(null)} onEvidence={onEvidence} /></div> : null
   const saved = submission.current
   const activeForm = pendingMode !== 'parallel' && saved?.id === activeId ? saved?.form ?? form : form
   const labGoal = pendingMode !== 'parallel' && result?.run_meta.mode === 'parallel' ? result.target :
@@ -808,15 +887,52 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
           onChange={(event) => update('shockStaff', event.target.value)} /></label>
       </div>}
     </fieldset>
-    const quick = (patch: Partial<Inputs>) => {
+    const challengeRun = (change: AssumptionChange): Omit<ChallengeRun, 'key'> | undefined => {
+      const previousResult = result?.focus_plan_id && focusedPlan
+        ? result
+        : challenge?.source.focused && challenge.previous
+          ? challenge.previous
+          : null
+      const previousPlan = previousResult?.focus_plan_id
+        ? previousResult.candidates.find((row) => row.plan.id === previousResult.focus_plan_id)
+        : undefined
+      if (!previousResult || !previousPlan) return undefined
+      return {
+        previous: previousResult,
+        source: {
+          resultId: previousResult.id,
+          planId: previousPlan.plan.id,
+          planLabel: previousPlan.plan.label,
+          wasQualified: previousPlan.eligible,
+          focused: true,
+          change,
+        },
+      }
+    }
+    const quick = (patch: Partial<Inputs>, change: AssumptionChange) => {
       const next = { ...form, ...patch }
       setForm(next)
-      void run('parallel', next)
+      void run('parallel', next, challengeRun(change))
     }
-    const withCustom = (demand: string, staff: string): Partial<Inputs> => ({
+    const withCustom = (demand: string, staffUnavailable: string): Partial<Inputs> => ({
       deepScenarios: Array.from(new Set([...form.deepScenarios, 'custom'])) as ScenarioName[],
-      shockDemand: demand, shockStaff: staff,
+      shockDemand: demand, shockStaff: staffUnavailable,
     })
+    const customBefore = () => {
+      if (!form.deepScenarios.includes('custom')) return 'No custom case'
+      const parts = []
+      if (Number(form.shockDemand) > 0) parts.push('+' + assumptionNumber.format(Number(form.shockDemand)) + '% demand')
+      if (Number(form.shockStaff) > 0) parts.push(form.shockStaff + ' staff unavailable')
+      return parts.join(', ') || 'No custom stress'
+    }
+    const activeFocusedChallenge = challenge?.source.focused ? challenge : null
+    const focusedUpdated = activeFocusedChallenge && !busy && result && resultKey === activeFocusedChallenge.key ? result : null
+    const focusedChallengeJob = job && activeFocusedChallenge?.key === submission.current?.key && job.id === submission.current?.id ? job : null
+    const testingFocusedChallenge = Boolean(activeFocusedChallenge && !focusedUpdated && result && focusedPlan && (busy || running || awaitingResult))
+    const historicalResult = activeFocusedChallenge && focusRejected ? activeFocusedChallenge.previous ?? null : null
+    const historicalPlan = historicalResult?.focus_plan_id
+      ? historicalResult.candidates.find((row) => row.plan.id === historicalResult.focus_plan_id)
+      : undefined
     return <div className="futures solution-mode">
       <div className="solution-topbar">
         {onSignals && <button type="button" className="text-button" onClick={onSignals}><ArrowLeft size={15} /> Back to Signals</button>}
@@ -830,12 +946,29 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
           delete rest.staff
           setForm((old) => ({ ...old, ...rest }))
         }} disabled={disabled}
-        onTest={() => void run('parallel')} onCompareAll={() => setCompareAll(true)}
+        onTest={() => {
+          const sameStaff = !info.staff || Number(staff) === focusedPlan?.plan.temporary_staff
+          if (result?.focus_plan_id && focusedPlan && stale && sameStaff) {
+            void run('parallel', form, challengeRun(settingsChange(result, form)))
+          } else {
+            void run('parallel')
+          }
+        }} onCompareAll={() => setCompareAll(true)}
         onSwitch={(key) => onSolution?.(key)} onEvidence={onEvidence} running={running || pendingMode === 'parallel'}
         job={job} scenarios={form.deepScenarios} advanced={settings}
         notice={result && !result.focus_plan_id ? 'These results compare every solution. Test this solution to see its own result.' : undefined} />
-      {error && <p className="inline-error plan-notice" role="alert">{error}</p>}
-      {focusRejected && <section className="solution-excluded" aria-label="Solution not tested">
+      {error && (!activeFocusedChallenge || focusedUpdated) && <p className="inline-error plan-notice" role="alert">{error}</p>}
+      {activeFocusedChallenge && <div ref={challengeRef} tabIndex={-1} className="focused-challenge">
+        <ChallengeComparison source={activeFocusedChallenge.source} previous={activeFocusedChallenge.previous}
+          referenceError={activeFocusedChallenge.referenceError} updated={focusedUpdated} working={!focusedUpdated && disabled}
+          job={focusedChallengeJob} error={error}
+          canRetry={activeFocusedChallenge.key === JSON.stringify(payloadFor(form, scope, version, 'parallel', focus))}
+          onRetry={() => void run('parallel', form, activeFocusedChallenge.previous ? { source: activeFocusedChallenge.source, previous: activeFocusedChallenge.previous } : undefined)}
+          onEdit={editGoal} onCancel={focusedChallengeJob && running ? cancel : undefined}
+          cancelling={cancelPending} onEvidence={onEvidence} />
+      </div>}
+      {focusRejected && <section ref={excludedRef} tabIndex={-1} className="solution-excluded" aria-label="Solution not tested">
+        <span className="brief-state hold"><CircleMinus size={16} /> {VERDICT_LABEL.not_tested}</span>
         <h2>This solution was not tested</h2>
         <p>AFTERIF checks cost, staffing and lead time before it runs a plan. {info.action} did not pass that check
           with the current settings. The modeled cost is {rupees.format(focusRejected.plan.modeled_cost_inr)}.</p>
@@ -843,24 +976,37 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
         <div className="solution-actions">
           {focusRejected.reasons.some((reason) => reason.toLowerCase().includes('hiring')) &&
             <button type="button" className="button secondary" disabled={disabled}
-              onClick={() => quick({ hiring: 'any' })}>Allow additional staffing and test again</button>}
+              onClick={() => quick({ hiring: 'any' }, {
+                label: 'Staffing rule',
+                before: form.hiring === 'none' ? 'No additional staffing' : form.hiring === 'no_permanent' ? 'No permanent hiring' : 'Staffing changes allowed',
+                after: 'Staffing changes allowed',
+              })}>Allow additional staffing and test again</button>}
           {focusRejected.reasons.some((reason) => reason.toLowerCase().includes('budget')) &&
             <button type="button" className="button secondary" disabled={disabled}
-              onClick={() => quick({ budget: String(focusRejected.plan.modeled_cost_inr) })}>
+              onClick={() => quick({ budget: String(focusRejected.plan.modeled_cost_inr) }, {
+                label: 'Budget',
+                before: form.budget.trim() === '' ? 'No cap' : rupees.format(Number(form.budget)),
+                after: rupees.format(focusRejected.plan.modeled_cost_inr),
+              })}>
               Raise the budget to {rupees.format(focusRejected.plan.modeled_cost_inr)} and test again</button>}
           <button type="button" className="button ghost" disabled={disabled} onClick={editGoal}>Change the goal or limit</button>
           <button type="button" className="button ghost" onClick={() => setCompareAll(true)}>Compare all solutions <ArrowRight size={16} /></button>
         </div>
       </section>}
-      {trailPanel}
-      {earlierPanel}
       {result && focusedPlan && <>
-        <div ref={outcomeAnchor} tabIndex={-1}>
+        <div ref={outcomeAnchor} tabIndex={-1} className="outcome-anchor">
           <SolutionOutcome result={result} plan={focusedPlan} info={info} planKey={solutionKey ?? 'reuse'}
-            previous={prior} disabled={disabled} stale={!!stale}
-            onEvidence={onEvidence} onDraft={(plan) => { if (!stale) onDraft(result, plan) }}
+            previous={activeFocusedChallenge?.previous ?? prior} disabled={disabled} stale={!!stale}
+            historical={testingFocusedChallenge ? {
+              badge: 'Historical result',
+              note: `Testing revised conditions (${activeFocusedChallenge!.source.change.label}: ${activeFocusedChallenge!.source.change.before} → ${activeFocusedChallenge!.source.change.after}). Drafting is paused until the new test finishes.`,
+            } : undefined}
+            onEvidence={onEvidence} onDraft={(plan) => { if (!stale && !testingFocusedChallenge) onDraft(result, plan) }}
             onCompareAll={() => setCompareAll(true)} onSwitch={(key) => onSolution?.(key)} onEdit={editGoal}
-            onRemoved={() => { setResult(null); setPrior(null); setSelected(null) }} />
+            onRemoved={() => {
+              setResult(null); setResultKey(null); setPrior(null); setSelected(null); setChallenge(null)
+              sessionStorage.removeItem(SAVED_JOB); sessionStorage.removeItem(SAVED_SUBMISSION)
+            }} />
         </div>
         {result.run_meta.mode === 'parallel' && <section className="solution-timing">
           <InterventionWindow key={result.id + focusedPlan.plan.id} result={result} choice={focusedPlan}
@@ -884,20 +1030,42 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
             : 'Higher demand is not included in this test yet. Add it in advanced settings.'}</p>
           <div className="solution-actions">
             <button type="button" className="button secondary" disabled={disabled}
-              onClick={() => quick(withCustom('40', '0'))}>More students need support (+40%)</button>
+              onClick={() => quick(withCustom('40', '0'), { label: 'Custom demand increase', before: customBefore(), after: '+40%' })}>
+              More students need support (+40%)</button>
             <button type="button" className="button secondary" disabled={disabled}
-              onClick={() => quick(withCustom('0', '2'))}>Two counsellors become unavailable</button>
-            {form.budget !== '' && Number(form.budget) > 0 && <button type="button" className="button secondary" disabled={disabled}
-              onClick={() => quick({ budget: String(Math.floor(Number(form.budget) * .75)) })}>
+              onClick={() => quick(withCustom('0', '2'), { label: 'Custom staff shortage', before: customBefore(), after: '2 staff unavailable' })}>
+              Two counsellors become unavailable</button>
+            {form.budget.trim() !== '' && Number(form.budget) > 0 && <button type="button" className="button secondary" disabled={disabled}
+              onClick={() => {
+                const reduced = Math.floor(Number(form.budget) * .75)
+                quick({ budget: String(reduced) }, { label: 'Budget', before: rupees.format(Number(form.budget)), after: rupees.format(reduced) })
+              }}>
               Management cuts the budget by a quarter</button>}
             <button type="button" className="button ghost" disabled={disabled} onClick={editGoal}>Change the goal or limit</button>
           </div>
         </section>
       </>}
+      {!focusedPlan && focusRejected && historicalResult && historicalPlan && <div className="retained-historical">
+        <SolutionOutcome result={historicalResult} plan={historicalPlan} info={info} planKey={solutionKey ?? 'reuse'}
+          disabled={disabled} stale={true}
+          historical={{
+            badge: 'Historical result',
+            note: 'Retained from the earlier run because the revised settings excluded this solution. Drafting is disabled under the current limits.',
+          }}
+          archived
+          onEvidence={onEvidence} onDraft={() => {}}
+          onCompareAll={() => setCompareAll(true)} onSwitch={(key) => onSolution?.(key)} onEdit={editGoal}
+          onRemoved={() => {
+            setResult(null); setResultKey(null); setPrior(null); setSelected(null); setChallenge(null)
+            sessionStorage.removeItem(SAVED_JOB); sessionStorage.removeItem(SAVED_SUBMISSION)
+          }} />
+      </div>}
       {job && (job.error || job.status === 'cancelled' || job.status === 'failed') && <div className="job" aria-live="polite">
         <p>{job.status === 'cancelled' ? 'Run cancelled' : job.error ?? 'The run did not finish.'}</p>
         <button type="button" className="text-button" onClick={() => void run('parallel')}>Try again</button>
       </div>}
+      {trailPanel}
+      {earlierPanel}
     </div>
   }
 
@@ -917,8 +1085,6 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
         The last test looked at one selected solution, so it is not shown as a full comparison.
         {' '}<button type="button" className="text-button" onClick={() => setCompareAll(false)}>Return to that solution</button>
       </p>}
-      {trailPanel}
-      {earlierPanel}
       <div className="lab-layout" data-preflight={!presenting || undefined}>
       <section className="card plan-controls" aria-labelledby="decision-setup-title">
         <div className="plan-header"><h1 id="decision-setup-title">{info && solutionKey
@@ -995,7 +1161,7 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
               </>} />
           </fieldset>
         </form>
-        {error && (!challenge || updated) && <p className="inline-error plan-notice" role="alert">{error}</p>}
+        {error && (!activeBroadChallenge || broadUpdated) && <p className="inline-error plan-notice" role="alert">{error}</p>}
         {pendingMode === 'preview' && <p className="pending" role="status"><span className="spinner" /> Starting comparison…</p>}
         {job && (job.error || job.status === 'cancelled') && <div className="job" aria-live="polite">
           {job.status === 'cancelled' && <p>Run cancelled</p>}
@@ -1009,9 +1175,9 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
           onReview={showReport} onFeaturePlan={setSelected} />
       </div>
       </div>
-      {(showResults || challenge) && <div className="review-workspace" ref={reportRef} tabIndex={-1} aria-label="Review simulation results">
-        {showResults && stale && <p className="plan-callout warning" role="status">These results use earlier settings. Explore possible futures again before making a decision.</p>}
-        {showResults && result && <>
+      {(broadShowResults || activeBroadChallenge) && <div className="review-workspace" ref={reportRef} tabIndex={-1} aria-label="Review simulation results">
+        {broadShowResults && stale && <p className="plan-callout warning" role="status">These results use earlier settings. Explore possible futures again before making a decision.</p>}
+        {broadShowResults && result && <>
         <div className="review-switch" role="group" aria-label="Result views">
           {choice && <button type="button" aria-pressed={reviewView === 'crash'} onClick={() => showReport('crash')}><Shield size={16} /> Longer waits</button>}
           <button type="button" aria-pressed={reviewView === 'brief' || !choice} onClick={() => showReport('brief')}><Check size={16} /> Decision brief</button>
@@ -1024,28 +1190,28 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
           <CrashTest key={result.id + ':' + choice.plan.id} result={result} option={choice} onEvidence={onEvidence} />
         </div>}
         </>}
-        {challenge && <div hidden={!!updated && reviewView === 'crash' && !!choice}>
-          <ChallengeComparison source={challenge.source} previous={challenge.previous} referenceError={challenge.referenceError}
-            updated={updated} working={!updated && disabled} job={challengeJob} error={error}
-            canRetry={challenge.key === JSON.stringify(payloadFor(form, scope, version, 'parallel'))}
+        {activeBroadChallenge && <div hidden={!!broadUpdated && reviewView === 'crash' && !!choice}>
+          <ChallengeComparison source={activeBroadChallenge.source} previous={activeBroadChallenge.previous} referenceError={activeBroadChallenge.referenceError}
+            updated={broadUpdated} working={!broadUpdated && disabled} job={broadChallengeJob} error={error}
+            canRetry={activeBroadChallenge.key === JSON.stringify(payloadFor(form, scope, version, 'parallel'))}
             onRetry={() => void run('parallel')} onEdit={editGoal}
             onReview={stale ? undefined : () => focusSection(reportRef.current?.querySelector<HTMLElement>('[data-review-view="brief"]'))}
-            onCancel={challengeJob && running ? cancel : undefined}
-            cancelling={cancelPending} onEvidence={onEvidence} tools={decisionTools} canRescue={canRescue} />
+            onCancel={broadChallengeJob && running ? cancel : undefined}
+            cancelling={cancelPending} onEvidence={onEvidence} tools={broadTools} canRescue={broadCanRescue} />
         </div>}
-        {showResults && result && <>
+        {broadShowResults && result && <>
         <div data-review-view="brief" tabIndex={-1} hidden={reviewView === 'crash' && !!choice}>
-          {canTestBudget && solutionKey && <section className="solution-results"><h2>{solution(solutionKey).action}</h2>
+          {broadCanTestBudget && solutionKey && <section className="solution-results"><h2>{solution(solutionKey).action}</h2>
             <p>These tested plans use the suggested approach. Compare their timing or inspect all plans below.</p>
             {result.candidates.some(r => matches(r.plan, solutionKey)) ? result.candidates.filter(r => matches(r.plan, solutionKey)).map(r =>
               <button className="button secondary" key={r.plan.id} aria-pressed={choice?.plan.id === r.plan.id}
                 onClick={() => setSelected(r.plan.id)}>{r.plan.label} · {r.eligible ? 'Meets the checks' : 'Did not qualify'}</button>) :
               <p>No matching plan was tested within these limits.</p>}
           </section>}
-          {canTestBudget && choice && <InterventionWindow key={result.id + choice.plan.id} result={result}
+          {broadCanTestBudget && choice && <InterventionWindow key={result.id + choice.plan.id} result={result}
             choice={choice} autoCompare={!!solutionKey && choice.eligible} onEvidence={onEvidence} />}
           <DecisionBrief key={result.id + ':' + selected} result={result} overview={overview} option={choice} disabled={disabled} stale={!!stale}
-            onChallenge={mayChallenge ? () => setChallengeOpen(true) : undefined} tools={!challenge ? decisionTools : undefined}
+            onChallenge={mayChallenge ? () => setChallengeOpen(true) : undefined} tools={!activeBroadChallenge ? broadTools : undefined}
             onEvidence={onEvidence} onDraft={(option) => onDraft(result, option)} onDiscuss={() => onDiscuss(result)} onEdit={editGoal} />
         </div>
         <details className="card technical-results">
@@ -1057,6 +1223,8 @@ export function Futures({ onThread, solutionKey, restoring, originSignal, signal
         </details>
         </>}
       </div>}
+      {trailPanel}
+      {earlierPanel}
       {challengeOpen && mayChallenge && choice && <ChallengeEditor plan={choice} options={challengeOptions(form)}
         onClose={() => setChallengeOpen(false)} onTest={testChallenge} />}
     </div>

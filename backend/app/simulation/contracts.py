@@ -127,6 +127,8 @@ class ScenarioResult(Contract):
     target_fraction: float
     outcome: Outcome
     queue: list[QueuePoint] = Field(default_factory=list)
+    demand_increase_pct: float | None = None
+    staff_unavailable: int | None = None
 
 
 class Guardrail(Contract):
@@ -230,7 +232,7 @@ class RescueOption(Contract):
 
 
 class RescueOptions(Contract):
-    effective_budget_inr: int
+    effective_budget_inr: int | None
     options: list[RescueOption]
 
 

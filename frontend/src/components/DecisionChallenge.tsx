@@ -4,6 +4,7 @@ import { number, rupees } from '../api'
 import type { Job, PlanResult, ScenarioName, Simulation } from '../types'
 import { BrandMark } from './BrandMark'
 import { checkLabel, closestTestedPlanLabel, preferredPlan } from './labModel'
+import { aggregateMeets, VERDICT_LABEL, verdictFor } from './solutions'
 import { campusThumbnail } from './campus/site'
 
 export type Assumption = 'budget' | 'staffing' | 'demand' | 'shortage' | 'goal'
@@ -29,6 +30,7 @@ export type AssumptionChange = { label: string; before: string; after: string }
 export type ChallengeSource = {
   resultId: string; planId: string; planLabel: string; change: AssumptionChange
   wasQualified?: boolean
+  focused?: boolean
   rescue?: { planId: string | null; wasExcluded: boolean }
   frontier?: { planId: string; wasExcluded: boolean; condition?: ScenarioName }
 }
@@ -96,7 +98,7 @@ export function ChallengeEditor({ plan, options, onClose, onTest }: {
   </dialog>
 }
 
-function OutcomeMovement({ previous, updated }: { previous?: PlanResult; updated?: PlanResult | null }) {
+function OutcomeMovement({ previous, updated, excluded }: { previous?: PlanResult; updated?: PlanResult | null; excluded?: boolean }) {
   const measure = (value: number, unit: string) => number.format(value) + unit
   const rows = [
     { label: 'Modeled cost', from: previous?.plan.modeled_cost_inr, to: updated?.plan.modeled_cost_inr,
@@ -114,7 +116,9 @@ function OutcomeMovement({ previous, updated }: { previous?: PlanResult; updated
         <dt>{label}</dt>
         <dd className="challenge-movement-values">{[from, to].map((value, index) => <span key={index}>
           <span className="sr-only">{index === 0 ? 'Previous' : 'Updated'} </span>
-          <strong>{value === undefined ? <span aria-label="Awaiting projection">—</span> : value === null ? 'Unavailable' : read(value)}</strong>
+          <strong>{value === undefined
+            ? (index === 1 && excluded ? 'Not tested' : <span aria-label="Awaiting projection">—</span>)
+            : value === null ? 'Unavailable' : read(value)}</strong>
           {value != null && <i aria-hidden="true" style={{ inlineSize: value / max * 100 + '%' }} />}
         </span>)}</dd>
         {delta !== null && <dd className="challenge-movement-delta">{Math.abs(delta) < .05 ? 'No change' : read(Math.abs(delta)) + ' ' + change[delta > 0 ? 1 : 0]}</dd>}
@@ -141,19 +145,25 @@ export function ChallengeComparison({ source, previous, referenceError, updated,
   tools?: ReactNode
   canRescue?: boolean
 }) {
+  const isFocused = Boolean(source.focused || updated?.focus_plan_id || previous?.focus_plan_id)
   const original = previous?.baseline.plan.id === source.planId ? previous.baseline :
     previous?.candidates.find(({ plan }) => plan.id === source.planId)
   const retained = updated?.candidates.find(({ plan }) => plan.id === source.planId)
   const excluded = updated?.rejected.find(({ plan }) => plan.id === source.planId)
+  const focusedExcluded = Boolean(isFocused && excluded && !retained)
   const tested = updated?.run_meta.status === 'complete'
   const passing = tested ? updated.candidates.filter(({ eligible }) => eligible) : []
   const qualifying = passing.find(({ plan }) => plan.id === updated?.qualifying_plan_id)
-  const compared = updated && (qualifying ?? preferredPlan(updated) ?? updated.baseline)
+  const compared = focusedExcluded ? undefined : updated && (qualifying ?? preferredPlan(updated) ?? updated.baseline)
   const verdict = qualifying ? source.frontier ? 'A plan qualifies at the new budget' :
     source.rescue ? 'A plan qualifies in the recovery test' :
+    isFocused && source.wasQualified === false ? 'This solution now qualifies' :
     qualifying.plan.id === source.planId ? 'The same plan still qualifies' : 'A different plan qualifies' :
-    tested ? 'No plan qualifies' : updated ? 'Testing ended before qualification' : working ? 'Testing updated assumptions' :
-      job?.status === 'cancelled' ? 'Updated test cancelled' : 'Updated test unavailable'
+    tested ? (focusedExcluded ? 'Excluded before testing' :
+      isFocused && retained ? VERDICT_LABEL[verdictFor(updated, retained, aggregateMeets(updated, retained))] :
+      'No plan qualifies') :
+      updated ? 'Testing ended before qualification' : working ? 'Testing updated assumptions' :
+        job?.status === 'cancelled' ? 'Updated test cancelled' : 'Updated test unavailable'
   const reconsidered = source.frontier ?? source.rescue
   const returnedPlan = reconsidered?.wasExcluded && updated?.candidates.find(({ plan }) => plan.id === reconsidered.planId)
   const previousExclusions = new Set(previous?.rejected.map(({ plan }) => plan.id))
@@ -201,7 +211,8 @@ export function ChallengeComparison({ source, previous, referenceError, updated,
         <img className="challenge-campus" src={updatedCampus ?? campusThumbnail()}
           data-template={!updatedCampus || undefined} alt="" width="560" height="336" />
         <p className="challenge-campus-caption">
-          {compared ? <><span>{comparedLabel}</span><strong>{compared.plan.label}</strong></> : working ? 'Campus waiting for the modeled result' :
+          {focusedExcluded ? <><span>Excluded before testing</span><strong>{source.planLabel}</strong></> :
+            compared ? <><span>{comparedLabel}</span><strong>{compared.plan.label}</strong></> : working ? 'Campus waiting for the modeled result' :
             error || job?.error || 'Run the updated test to see which plans pass.'}
         </p>
       </article>
@@ -217,14 +228,14 @@ export function ChallengeComparison({ source, previous, referenceError, updated,
     </div>}
     {tested && !qualifying && <aside className="challenge-approval-hold">
       <CircleAlert size={17} /> <div><b>Approval withheld{failedCheck && ' · ' + checkLabel(failedCheck.name)}</b>
-        <p>{failedCheck?.explanation ?? 'The updated test found no plan that passed every operational check.'}</p></div>
+        <p>{focusedExcluded ? blocked : failedCheck?.explanation ?? 'The updated test found no plan that passed every operational check.'}</p></div>
     </aside>}
     {returnedPlan && <div className="rescue-returned" data-eligible={returnedPlan.eligible && tested || undefined} aria-live="polite">
       <b>Back in the tested set</b><span>{returnedPlan.plan.label} · {returnedPlan.eligible && tested ? 'Qualified under the revised settings' :
         tested ? 'Did not qualify in the revised run' : 'Qualification still unconfirmed'}</span>
     </div>}
     {updated && job?.cache_hit && <p className="rescue-reused subtle">Reused the saved result for these exact settings.</p>}
-    {(original || compared) && <OutcomeMovement previous={original} updated={compared} />}
+    {(original || compared || focusedExcluded) && <OutcomeMovement previous={original} updated={compared} excluded={focusedExcluded} />}
     {updated && <div className="challenge-comparison-body">
       {(excluded || missed || (!retained && tested)) && <p className="challenge-plan-check"><b>{source.planLabel}</b>
         {' '}{excluded ? 'was ruled out before testing. ' + blocked : missed || 'was outside the set of plans tested in this run.'}</p>}

@@ -1,12 +1,14 @@
 from math import ceil
 
 from ..schemas import Constraints
-from .compare import DEFAULT_BUDGET, catalogue, static_rejections, target_value
+from .compare import catalogue, static_rejections, target_value
 from .contracts import MODEL_VERSION, PlanResult, RescueOption, RescueOptions, SimulationResult
 
 
-def budget_option(result: SimulationResult, constraints: Constraints, budget: int,
+def budget_option(result: SimulationResult, constraints: Constraints, budget: int | None,
                   reference: SimulationResult | None) -> RescueOption | None:
+    if budget is None:
+        return None
     weeks = result.target.horizon_weeks
     earlier = {}
     if reference and reference.planning_context and result.planning_context and (
@@ -100,7 +102,7 @@ def rescue_options(result: SimulationResult, reference: SimulationResult | None 
             or result.run_meta.model_version != MODEL_VERSION or any(entry.eligible for entry in result.candidates)):
         raise ValueError("Decision Rescue requires a completed parallel run with no qualifying plan and current model settings.")
     constraints = result.planning_context.constraints
-    budget = constraints.budget_inr if constraints.budget_inr is not None else DEFAULT_BUDGET
+    budget = constraints.budget_inr
     tested = [
         entry for entry in result.candidates
         if {check.name for check in entry.guardrails if check.status == "pass"} >= {"Equity", "Feasibility"}

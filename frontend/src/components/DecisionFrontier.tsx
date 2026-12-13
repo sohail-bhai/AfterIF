@@ -223,7 +223,7 @@ function Selection({ entry, reference, result, onEvidence, condition, onConditio
         {saved && reference && <details className="comparison-details">
           <summary>Earlier validated projection</summary>
           <p className="subtle">From the earlier {reference.target.horizon_weeks}-week run with {earlierBudget === null ?
-            'its recorded budget' : rupees.format(earlierBudget)} and its own assumptions.</p>
+            (reference.planning_context ? 'no budget cap' : 'its recorded budget') : rupees.format(earlierBudget)} and its own assumptions.</p>
           <ProjectedMetrics plan={saved} goal={reference.target.metric} />
           <button type="button" className="text-button" onClick={() => onEvidence(saved.evidence_ids)}><ReceiptText size={15} /> View earlier evidence</button>
         </details>}
@@ -255,8 +255,8 @@ export function DecisionFrontier({ result, reference, selected, onSelect, onEvid
   })
   const metric = frontierMetrics[result.target.metric]
   const budget = effectiveBudget(result)
-  const editableBudget = onTestBudget && budget !== null ? budget : null
-  const proposed = editableBudget !== null ? validBudget(draft) : null
+  const canPreviewBudget = Boolean(onTestBudget && result.planning_context)
+  const proposed = canPreviewBudget ? validBudget(draft) : null
   const changed = proposed !== null && proposed !== budget
   const entries = useMemo<Entry[]>(() => {
     const current: Entry[] = [
@@ -287,7 +287,7 @@ export function DecisionFrontier({ result, reference, selected, onSelect, onEvid
   const x = (cost: number) => Math.min(cost / costMaximum, 1) * 100
   const y = (value: number) => 100 - (value / outcomeTicks[4]) * 100
   const previewGap = proposed === null ? 0 : inspected.plan.modeled_cost_inr - proposed
-  const sliderValue = Math.min(proposed ?? editableBudget ?? 0, costMaximum)
+  const sliderValue = Math.min(proposed ?? budget ?? costMaximum, costMaximum)
 
   function dot(entry: Entry, row?: number) {
     const { plan, status, value } = entry
@@ -313,10 +313,10 @@ export function DecisionFrontier({ result, reference, selected, onSelect, onEvid
         </div>
         <div className="frontier-conditions">
           <span data-guide="goal">Goal <b>≤ {number.format(result.target.value)}{metric.unit}</b></span>
-          {budget !== null && <span data-guide="tested">Tested budget <b>{rupees.format(budget)}</b>
-            {budget > costMaximum && ' · off scale'}</span>}
+          {budget !== null ? <span data-guide="tested">Tested budget <b>{rupees.format(budget)}</b>
+            {budget > costMaximum && ' · off scale'}</span> : <span className="frontier-no-cap">No budget cap</span>}
         </div>
-        <div className="frontier-graph" data-budget-editable={editableBudget !== null || undefined} role="group" aria-label="Plot of cost and selected outcome">
+        <div className="frontier-graph" data-budget-editable={canPreviewBudget || undefined} role="group" aria-label="Plot of cost and selected outcome">
           <div className="frontier-field">
             {outcomeTicks.map((tick) => <div className="frontier-grid-line" style={{ top: y(tick) + '%' }} key={tick}><span>{number.format(tick)}</span></div>)}
             <div className="frontier-goal" aria-hidden="true" style={{ top: y(result.target.value) + '%' }} />
@@ -326,7 +326,7 @@ export function DecisionFrontier({ result, reference, selected, onSelect, onEvid
               <polyline points={edge.map((point) => x(point.plan.modeled_cost_inr) + ',' + y(point.value)).join(' ')} vectorEffect="non-scaling-stroke" />
             </svg>}
             {points.map((point) => dot(point))}
-            {editableBudget !== null && <input type="range" className="frontier-budget-handle"
+            {canPreviewBudget && <input type="range" className="frontier-budget-handle"
               min={0} max={costMaximum} step={1} value={sliderValue}
               aria-label="Drag the budget line" aria-valuetext={rupees.format(sliderValue)}
               aria-describedby={budgetHelp} onChange={(event) => setDraft(event.target.value)} />}
@@ -347,10 +347,10 @@ export function DecisionFrontier({ result, reference, selected, onSelect, onEvid
             {entries.map(({ plan, status }) => <option key={plan.id} value={plan.id}>{plan.label} · {LABELS[status]}</option>)}
           </select>
         </label>
-        {editableBudget !== null && <div className="frontier-budget-console" role="group" aria-label="Budget preview">
+        {canPreviewBudget && <div className="frontier-budget-console" role="group" aria-label="Budget preview">
           <div className="frontier-budget-inputs">
             <label>Preview budget (₹)
-              <input type="number" min={0} max={MAX_BUDGET_INR} step={1} value={draft ?? editableBudget}
+              <input type="number" min={0} max={MAX_BUDGET_INR} step={1} placeholder="No cap" value={draft ?? (budget === null ? '' : budget)}
                 aria-describedby={budgetHelp} aria-invalid={draft !== null && proposed === null || undefined}
                 onChange={(event) => setDraft(event.target.value)} />
             </label>

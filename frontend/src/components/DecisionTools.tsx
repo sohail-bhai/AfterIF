@@ -6,8 +6,12 @@ import { DecisionFrontier, effectiveBudget, frontierMetrics } from './DecisionFr
 import type { AssumptionChange, ChallengeSource } from './DecisionChallenge'
 import { checkLabel } from './labModel'
 
-function describedChange(result: Simulation, option: RescueOption, budget: number): AssumptionChange {
-  if (option.kind === 'budget') return { label: 'Budget', before: rupees.format(budget), after: rupees.format(option.value!) }
+function describedChange(result: Simulation, option: RescueOption, budget: number | null): AssumptionChange {
+  if (option.kind === 'budget') return {
+    label: 'Budget',
+    before: budget === null ? 'No cap' : rupees.format(budget),
+    after: rupees.format(option.value!),
+  }
   if (option.kind === 'timeline') return { label: 'Timeline', before: result.target.horizon_weeks + ' weeks', after: option.value + ' weeks' }
   if (option.kind === 'staffing') return { label: 'Plan combinations', before: 'Standard catalogue', after: 'Expanded catalogue' }
   const metric = frontierMetrics[result.target.metric]
@@ -62,7 +66,7 @@ export function DecisionTools({ result, reference, canRescue, resume, rescue, on
   const requestKey = result.id + ':' + (reference?.id ?? '') + ':' + attempt
   const loaded = report?.key === requestKey ? report : null
   const visibleRescue = rescueOpen && canRescue
-  const budget = loaded?.data?.effective_budget_inr ?? effectiveBudget(result) ?? 0
+  const budget = loaded?.data ? loaded.data.effective_budget_inr : effectiveBudget(result)
   const option = loaded?.data?.options.find((item) => item.kind === choice)
   const reconsidered = resume ?? rescue
 
@@ -127,7 +131,7 @@ export function DecisionTools({ result, reference, canRescue, resume, rescue, on
                 <span className="rescue-provenance" data-validated={item.validated_before || undefined}>
                   {item.validated_before ? 'Previously validated plan' : 'Needs simulation'}
                 </span>
-                {item.kind === 'budget' && item.value !== null && <strong>{rupees.format(item.value - budget)} more</strong>}
+                {item.kind === 'budget' && item.value !== null && budget !== null && <strong>{rupees.format(item.value - budget)} more</strong>}
                 {item.repriced_cost_inr != null && <strong>{rupees.format(item.repriced_cost_inr)} at the revised horizon</strong>}
               </div>
               {plan && <h4>{plan.label}</h4>}

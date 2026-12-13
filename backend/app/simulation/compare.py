@@ -239,10 +239,14 @@ def summarize(plan: Plan, runs: list[Run], baseline: list[Run], futures: list[Fu
     for index, case in enumerate(futures):
         groups[case.scenario.name].append(index)
     scenarios = [
-        ScenarioResult(name=key, label=SCENARIO_NAMES[key], samples=len(indices),
-                       outcome=mean_outcome([runs[index] for index in indices]),
-                       queue=queue_summary([runs[index] for index in indices]),
-                       target_fraction=round(mean(hits[index] for index in indices), 4))
+        ScenarioResult(
+            name=key, label=SCENARIO_NAMES[key], samples=len(indices),
+            outcome=mean_outcome([runs[index] for index in indices]),
+            queue=queue_summary([runs[index] for index in indices]),
+            target_fraction=round(mean(hits[index] for index in indices), 4),
+            demand_increase_pct=futures[indices[0]].scenario.demand_increase_pct if key == "custom" else None,
+            staff_unavailable=futures[indices[0]].scenario.staff_unavailable if key == "custom" else None,
+        )
         for key, indices in groups.items()
     ]
     typical = [run.outcome.final_four_week_median_days for run in runs

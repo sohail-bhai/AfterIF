@@ -200,6 +200,7 @@ export type PlanResult = {
   outcome: Outcome
   scenarios: {
     name: ScenarioName; label: string; samples: number; target_fraction: number; outcome: Outcome; queue?: QueuePoint[]
+    demand_increase_pct?: number | null; staff_unavailable?: number | null
   }[]
   target_fraction: number
   worst_overdue_rate: number
@@ -293,7 +294,7 @@ export type RescueOption = {
   explanation: string
   tradeoff: string
 }
-export type RescueOptions = { effective_budget_inr: number; options: RescueOption[] }
+export type RescueOptions = { effective_budget_inr: number | null; options: RescueOption[] }
 export type Job = {
   id: string
   status: 'queued' | 'running' | 'complete' | 'partial' | 'cancelled' | 'failed'

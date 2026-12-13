@@ -46,9 +46,9 @@ export function PlanningPanel({ setup, onSetup, disabled, goalRef, staff, basis,
           onChange={(event) => onSetup({ weeks: event.target.value })} /><em>weeks</em></span>
       </label>
       <label className="solution-field"><span>Planning budget
-        {' '}{setup.budget ? '· ' + rupees.format(Number(setup.budget)) : '· no cap'}</span>
+        {' '}{setup.budget.trim() !== '' ? '· ' + rupees.format(Number(setup.budget)) : '· no cap'}</span>
         <span className="solution-input"><input aria-label="Planning budget (INR)" type="number" min="0" max="10000000"
-          required value={setup.budget} disabled={disabled}
+          placeholder="No cap" value={setup.budget} disabled={disabled}
           onChange={(event) => onSetup({ budget: event.target.value })} /><em>INR</em></span>
       </label>
       <label className="solution-field"><span>Staffing rule</span>

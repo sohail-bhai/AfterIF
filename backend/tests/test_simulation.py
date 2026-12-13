@@ -225,3 +225,23 @@ def test_job_cancellation_is_persisted(tmp_path, monkeypatch):
         worker.close()
     status = worker.get("owner", job.id)
     assert status.status == "cancelled" and status.processed == 1
+
+
+def test_custom_scenario_parameters_are_recorded_on_results(tmp_path):
+    repo = Repository(tmp_path / "custom-params.sqlite3")
+    request = JobRequest(
+        target=Goal(metric="median_first_wait_days", value=20),
+        scope=week_scope(repo.dataset.as_of),
+        baseline_version=repo.dataset.version,
+        constraints=Constraints(budget_inr=200_000, hiring_policy="no_permanent"),
+        scenario_set=[Scenario(name="normal"), Scenario(name="custom", demand_increase_pct=40, staff_unavailable=1)],
+        samples_per_plan=2,
+        focus=PlanFocus(recover_slots=True, recovery_pct=50),
+    )
+    saved = compare(repo, prepare(repo, request))
+    custom_baseline = next(item for item in saved.baseline.scenarios if item.name == "custom")
+    assert custom_baseline.demand_increase_pct == 40
+    assert custom_baseline.staff_unavailable == 1
+    custom_plan = next(item for item in saved.candidates[0].scenarios if item.name == "custom")
+    assert custom_plan.demand_increase_pct == 40
+    assert custom_plan.staff_unavailable == 1

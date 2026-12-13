@@ -1,5 +1,30 @@
 # Validation · 13 December 2026
 
+## Final release candidate verification
+
+Worked on `feat/journey-audit` from `08b1b27`. Resolved five remaining audit issues, performed visual inspection across desktop, laptop and mobile viewports, and ran the full synthetic demo journey on a fresh isolated SQLite database (`alderbridge-74-v1` / `routine-queue-v2`).
+
+Confirmed and fixed:
+
+1. **Focused challenge continuity.** Focused quick challenges (`+40%` demand, `2 staff unavailable`, `-25%` budget cut), exclusion recovery actions, and manual edits to active constraints/assumptions now pass linked challenge context in `Futures.tsx` and `DecisionChallenge.tsx`. While testing or when the revised intervention is statically excluded (`Not tested`), the original result remains visible and marked `Historical result` with drafting disabled, and excluded historical panels hide duplicate recovery buttons.
+2. **Unlimited-budget consistency.** Removed `DEFAULT_BUDGET` substitution from `backend/app/simulation/rescue.py`, updated `RescueOptions.effective_budget_inr` (`int | None`) in `contracts.py`, `docs/API_CONTRACT.md` and `frontend/src/types.ts`, removed the HTML5 `required` attribute from `PlanningPanel.tsx`, prevented `"no budget cap"` from parsing as `₹0` in `planner.py`, and fixed `DecisionTools.tsx`, `DecisionFrontier.tsx`, `DecisionBrief.tsx` and `Futures.tsx` so empty budget means `No cap` (`null`), `0` means `₹0` funding, and budget charts/challenges distinguish both.
+3. **Decision trail edge cases.** `trail.ts`, `TrailOutcome.tsx` and `Futures.tsx` now record runs with zero tested candidates (`not_tested` / `incomplete`) alongside exclusion reasons and modeled cost, retain original intervention and originating problem across submissions and post-refresh job completions without clobbering results, deduplicate by result ID up to the stated 12-test browser-tab limit, populate custom stress parameters on `ScenarioResult` (`compare.py`), and warn on custom stress, sampling count, search depth, seed and staffing-rule differences.
+4. **Analyst and back-navigation continuity.** `App.tsx` and `SignalsWorkspace.tsx` isolate workspace question source state so asking a contextual question no longer overwrites an active focused plan/assumption context or clears direct solution state, and `Back to Signals` restores the originating signal's `"What can we do about it?"` dialog.
+5. **Incomplete-result language and verdict parity.** Aligned all five verdicts (`qualifies`, `promising`, `insufficient`, `not_tested`, `incomplete`) in `solutions.ts` and `SolutionJourney.tsx` so incomplete runs report partial/unconfirmed attainment honestly without claiming the goal was reached.
+6. **Visual and answer-visibility review.** Inspected all 13 stages across `1440 × 900`, `1366 × 768` and `390 × 844` on the production bundle (`frontend/dist`) with zero console/page errors, zero external requests and zero horizontal page overflow. Fixed a missing space (`over8 weeks` -> `over 8 weeks`), mobile `.solution-origin` wrapping, duplicate action links inside `.retained-historical`, and auto-scrolled/focused `.solution-outcome` / `.solution-excluded` on focused completion so the answer card lands at `y ≈ 151–159 px` instead of below the fold (`483–676 px`).
+
+Checks run after all code and CSS changes:
+
+| Check | Result |
+| --- | --- |
+| Ruff (`python -m ruff check backend`) | Passed (`All checks passed!`). |
+| Backend `pytest` | 57 passed in 36.35 s (1 existing Starlette `httpx` TestClient deprecation warning). |
+| TypeScript & Vite production build (`npm run build`) | Passed (`tsc --noEmit && vite build`). |
+| Playwright Edge suite (`npx playwright test`) | 49 passed in 3.5 m across all spec files (`competition`, `decision-challenge`, `interactive-campus`, `investigation-chart`, `reports`, `signals`, `solution-journey`, `vite-proxy`, `workspace`). |
+| Fresh isolated DB demo walkthrough (`1440 × 900`, `1366 × 768`, `390 × 844`) | Passed with video capture (`.webm`), zero console/page errors and zero external requests. Recorded `Reuse cancelled appointments` = `Insufficient improvement` (`37.4 -> 36.6` days, `₹14,250`), `4 temporary staff` = `Promising but unreliable` (`37.4 -> 19.3` days, `₹1,78,000`, `62.5%` attainment), `4 temporary staff + Reuse cancelled appointments` = `Qualifies` (`37.4 -> 18.5` days, `₹1,92,250`, `87.5%` attainment; delaying 1 week increases waiting referrals by `+82` to `514`), budget cut to `₹1,50,000` excluded (`Not tested`, original card retained as `Historical result`), Decision Rescue from `₹1,85,000` recovered at `₹1,92,250`, and local approval (`dec-8be4d52aadcc45578998b066916f605e`) persisted across reload. |
+
+Known scope limits: visual inspection and end-to-end walkthroughs were performed by the implementer rather than unfamiliar participants; optional external LLM calls were exercised offline/via deterministic fallbacks and mocked API tests; Playwright ran in Microsoft Edge only.
+
 ## Final journey stabilization
 
 Worked on `feat/journey-audit` from `a807ff9`. Corrected and checked:

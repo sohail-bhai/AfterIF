@@ -7,7 +7,7 @@ import { completedLateShare } from './LongWaitTails'
 import { checkLabel } from './labModel'
 
 export const frontierMetrics = {
-  median_first_wait_days: { key: 'final_four_week_median_days', label: 'Median first wait near the end', unit: ' days' },
+  median_first_wait_days: { key: 'final_four_week_median_days', label: 'Typical wait near the end', unit: ' days' },
   p90_wait_days: { key: 'final_four_week_p90_days', label: 'First wait for 9 in 10 near the end', unit: ' days' },
   backlog_end: { key: 'pending', label: 'Referrals still waiting', unit: ' referrals' },
   overdue_rate: { key: 'overdue_rate', label: 'Share of all referrals still overdue', unit: '%' },
@@ -302,7 +302,7 @@ export function DecisionFrontier({ result, reference, selected, onSelect, onEvid
   }
 
   return <section className="decision-frontier" id="decision-frontier" aria-label="Intervention frontier" tabIndex={-1}>
-    <header><h3>Intervention frontier</h3><p>Choose a plan to compare its wellbeing centre and see which checks it passed.</p></header>
+    <header><h3>Compare cost and impact</h3><p>Choose a plan to compare its wellbeing centre and see which checks it passed.</p></header>
     <div className="frontier-layout">
       <div className="frontier-figure">
         <h4 className="frontier-axis-title">Projected {metric.label.toLowerCase()} <span>({metric.unit.trim()})</span></h4>

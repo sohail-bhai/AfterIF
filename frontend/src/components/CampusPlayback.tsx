@@ -236,7 +236,7 @@ export function CampusPlayback({ initialPlan, guided, result, departments, autoP
     <header className="campus-topbar">
       <div><p><span data-model-mark><BrandMark size={21} /></span> {exploring ? result.run_meta.status === 'partial' ? 'Showing partial test results' : 'Showing completed test results' :
         inspection ? 'Campus inspection' : 'Simulation playback'}</p>
-      <div className="campus-model-title"><h2 tabIndex={-1} ref={heading}>{exploring ? 'Future Explorer' : 'Parallel Futures'}</h2>
+      <div className="campus-model-title"><h2 tabIndex={-1} ref={heading}>{exploring ? 'Tested plans' : 'Explore possible futures'}</h2>
         {goalLabel && <span className="lab-goal">{goalLabel}</span>}</div></div>
       <div className="lab-actions">
         {presentationAction}
@@ -317,7 +317,7 @@ export function CampusPlayback({ initialPlan, guided, result, departments, autoP
           {chosen && <button className={'lab-button' + (qualified ? ' filled' : '')} type="button" onClick={() => onReview('crash', chosen.plan.id, title.current)}>
             Check longer waits <ArrowDownRight size={15} /></button>}
           <button className={'lab-button' + (qualified ? '' : ' filled')} type="button" onClick={() => onReview('brief', chosen?.plan.id ?? null, title.current)}>
-            Review decision brief <ArrowRight size={15} /></button>
+            Review the result <ArrowRight size={15} /></button>
         </div>
       </div>}
       </div>)}

@@ -54,9 +54,9 @@ export function CampusPreview({ departments, onOpen }: { departments: Department
     }
   }
 
-  return <figure ref={figure} className="future-mark" aria-label="Parallel Futures preview" data-entrance={entrance || undefined}>
+  return <figure ref={figure} className="future-mark" aria-label="Possible futures preview" data-entrance={entrance || undefined}>
     <div className="campus-preview-header">
-      <b><BrandMark size={21} /> Parallel Futures</b>
+      <b><BrandMark size={21} /> Possible futures</b>
       <button type="button" className="text-button" onClick={() => onOpen(stage.current?.querySelector<HTMLElement>('[data-model-plate]') ?? null)}>
         Compare plans <ArrowUpRight size={15} />
       </button>

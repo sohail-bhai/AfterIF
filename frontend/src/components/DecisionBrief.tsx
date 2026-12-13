@@ -6,7 +6,7 @@ import { campusThumbnail } from './campus/site'
 import { checkLabel, closestTestedPlanLabel } from './labModel'
 
 const GOAL_METRICS: Record<GoalMetric, { key: keyof Outcome; label: string; unit: string }> = {
-  median_first_wait_days: { key: 'final_four_week_median_days', label: 'Final-period median wait', unit: 'days' },
+  median_first_wait_days: { key: 'final_four_week_median_days', label: 'Typical wait near the end', unit: 'days' },
   p90_wait_days: { key: 'final_four_week_p90_days', label: 'Final-period P90 wait', unit: 'days' },
   backlog_end: { key: 'pending', label: 'Still waiting at the end', unit: 'referrals' },
   overdue_rate: { key: 'overdue_rate', label: 'Pending overdue share', unit: '%' },
@@ -58,7 +58,7 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
   const approvalWithheld = !stale && !preview && !canApprove
   const planLabel = canApprove ? 'Selected intervention' : closest ? closestTestedPlanLabel : 'Tested plan — not recommended'
   const medianRows = [
-    { label: 'Historical median', source: 'Synthetic records', value: historicalMedian, kind: 'historical' },
+    { label: 'Past typical wait', source: 'Synthetic records', value: historicalMedian, kind: 'historical' },
     { label: 'No action', source: 'Modeled future', value: before, kind: 'no-action' },
     ...(option ? [{ label: planLabel, source: 'Modeled future', value: after, kind: 'with-plan' }] : []),
   ]
@@ -115,8 +115,8 @@ export function DecisionBrief({ result, overview, option, disabled, stale, onEvi
         {actions}
       </section>}
       {approvalWithheld && tools}
-      {result.run_meta.mode === 'parallel' && <section className="brief-waits" aria-label="Median first-appointment wait comparison">
-        <header><h4>Median first-appointment wait</h4>
+      {result.run_meta.mode === 'parallel' && <section className="brief-waits" aria-label="Typical first-appointment wait comparison">
+        <header><h4>Typical first-appointment wait</h4>
           {canApprove && !stale && improvement !== null && improvement > 0 && <span className="brief-improvement"><ArrowDownRight size={17} />
             {number.format(improvement)} days shorter vs no action</span>}
         </header>

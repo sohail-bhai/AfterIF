@@ -160,6 +160,7 @@ export type Plan = {
   recovery_pct?: number | null
   staffing_lead_weeks?: number
 }
+export type PlanFocus = { temporary_staff: number; expedite_intake: boolean; recover_slots: boolean }
 export type QueuePoint = { week: number; pending: number; p10: number | null; p90: number | null }
 export type Outcome = {
   arrivals: number
@@ -269,6 +270,7 @@ export type Simulation = {
   }
   projected_start: string
   projected_end: string
+  focus_plan_id?: string | null
   planning_context?: Context | null
   objective?: DecisionObjective
   closest_plan_id?: string | null

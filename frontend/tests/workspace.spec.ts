@@ -69,7 +69,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   await page.getByRole('button', { name: 'Skip animation' }).click()
   await expect(page.getByText('158 plan–future runs · computation complete')).toBeVisible()
   await page.getByRole('button', { name: 'Check longer waits' }).click()
-  await expect(page.getByRole('heading', { name: 'CrashTest', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Check longer waits', exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Decision brief', exact: true }).click()
   await capture(page, 'parallel-futures')
   await page.getByRole('button', { name: 'Draft action plan' }).click()
@@ -138,7 +138,7 @@ test('multi-measure investigation opens the evidence canvas and carries a compar
 test('Deep search renders the actual paired queue and search counts', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openWorkspace(page)
-  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore', exact: true }).click()
   await page.getByText('Advanced settings', { exact: true }).click()
   await page.getByLabel('Search depth').selectOption('deep')
   for (const name of ['Exam-period spike', 'Two staff unavailable', 'Combined demand and staffing shock']) {
@@ -147,7 +147,7 @@ test('Deep search renders the actual paired queue and search counts', async ({ p
   await page.getByLabel('Candidate cap').fill('24')
   await page.getByLabel('Samples per scenario').fill('2')
   await page.getByRole('button', { name: 'Explore possible futures' }).click()
-  const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })
+  const lab = page.getByRole('region', { name: 'Explore possible futures laboratory' })
   const explorer = lab.getByRole('region', { name: 'Future Explorer', exact: true })
   await expect(lab.locator('.campus-playback')).toBeVisible({ timeout: 18_000 })
   if (!await explorer.isVisible()) await lab.getByRole('button', { name: 'Future Explorer', exact: true }).click()

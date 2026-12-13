@@ -8,6 +8,10 @@ To investigate, send the finding's signal_id and exact question as message on a 
 
 Intervention Window rows include label, full-horizon outcome, weekly pending (including opening), guarded attainment fraction, qualification, failed or incomplete checks, committed cost and fully active weeks. Qualification is null for the reference and normal-only rows. Receipt retrieval uses the workspace cookie. See the [operational policy](PROACTIVE_INTELLIGENCE.md).
 
+## One selected solution or the whole catalogue
+
+A preview or job request may include an optional `focus` object with `temporary_staff`, `expedite_intake` and `recover_slots`. The server then evaluates the paired baseline and only the catalogue plan with that exact intervention. `SimulationResult.focus_plan_id` names the plan that was chosen, so the browser never has to infer which plan belongs to a selected solution. If the focus plan fails the static cost, staffing or lead-time checks, it appears in `rejected` with reasons and `candidates` stays empty. A focus object that matches no catalogue plan returns 422. Without `focus`, the request keeps the existing broad candidate search and `focus_plan_id` is null.
+
 | Method and path | Purpose |
 | --- | --- |
 | GET /api/health | Version, provider mode, simulation availability |
@@ -21,8 +25,8 @@ Intervention Window rows include label, full-horizon outcome, weekly pending (in
 | GET /api/conversations/{id} | Recent exchanges and context in this workspace |
 | GET /api/evidence/{id} | Receipt identified by a metric, chart, finding, or comparison |
 | GET /api/simulations/results/{id}/window?plan_id=… | Re-evaluate a selected candidate from a completed parallel run. Returns timing and demand rows, sample count and simulation evidence. Missing comparison returns 404. Unsupported plan or version returns 422. |
-| POST /api/simulations/preview | Target, constraints, scenario, reporting scope, dataset version and seed. One paired future |
-| POST /api/simulations/jobs | Preview fields plus scenario_set, search_depth, samples_per_plan and max_candidates. Returns HTTP 202 and actual planned work counts |
+| POST /api/simulations/preview | Target, constraints, scenario, reporting scope, dataset version, seed and optional focus. One paired future |
+| POST /api/simulations/jobs | Preview fields plus scenario_set, search_depth, samples_per_plan and max_candidates. Returns HTTP 202 and actual planned work counts. With focus, only that intervention and the baseline are tested |
 | GET /api/simulations/jobs/{id} | Progress, elapsed time, cache hit and eventual result ID |
 | POST /api/simulations/jobs/{id}/cancel | Cooperative cancellation. Send an empty JSON object |
 | GET /api/simulations/results/{id} | Baseline, matching case outcomes and weekly queues, ranked options, exclusions, proofs and run counts |
@@ -53,11 +57,12 @@ New Parallel Futures results also include a synthetic observed first-wait receip
   "baseline_version": "alderbridge-74-v1",
   "scenario_set": [{"name": "normal"}, {"name": "high_demand"}],
   "samples_per_plan": 4,
-  "seed": 74
+  "seed": 74,
+  "focus": {"temporary_staff": 0, "expedite_intake": false, "recover_slots": true}
 }
 ~~~
 
-The second payload is for POST /api/simulations/jobs. Use /api/overview for the active dataset and scope, then poll the returned job ID. A cache match reuses a complete result for that workspace. Job status values are queued, running, complete, partial, cancelled, and failed. Preview and parallel results each include a model and dataset version.
+The second payload is for POST /api/simulations/jobs. Omit `focus` to search the whole catalogue. Use /api/overview for the active dataset and scope, then poll the returned job ID. A cache match reuses a complete result for that workspace. Job status values are queued, running, complete, partial, cancelled, and failed. Preview and parallel results each include a model and dataset version.
 
 Requests can set objective to robust, minimum_cost, best_outcome or least_added_capacity. The optional constraints.max_temporary_staff is a hard cap. Standard supports 2–12 samples per scenario. Deep supports 2–16 and the expanded catalogue. Both paths use a shared maximum of 2,400 planned executions, including baseline and validation. The result separately reports candidates tested, exclusions, untested feasible candidates, screening and validation futures, and actual executions.
 

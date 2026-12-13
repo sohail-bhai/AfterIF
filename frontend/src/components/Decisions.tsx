@@ -117,8 +117,8 @@ export function Decisions({ onThread, highlight, onEvidence, onPlanning }: { onT
       }}>Retry</button>}
     </p>}
     {!loading && !error && entries.length === 0 && <section className="history-empty">
-      <h2>No decisions yet</h2><p>Draft an intervention from a Parallel Futures comparison to start a review.</p>
-      <button type="button" className="button secondary" onClick={onPlanning}>Open Parallel Futures</button>
+      <h2>No decisions yet</h2><p>Draft an action plan from a tested solution to start a review.</p>
+      <button type="button" className="button secondary" onClick={onPlanning}>Explore possible futures</button>
     </section>}
     {entries.length > 0 && <div className="decisions-grid">
       <section className="card info-card">

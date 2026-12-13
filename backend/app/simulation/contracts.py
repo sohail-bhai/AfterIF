@@ -20,6 +20,20 @@ SCENARIO_NAMES = {
 }
 
 
+class PlanFocus(Contract):
+    """One operational solution the leader selected before testing."""
+
+    temporary_staff: int = Field(default=0, ge=0, le=4)
+    expedite_intake: bool = False
+    recover_slots: bool = False
+
+    @model_validator(mode="after")
+    def selects_an_intervention(self):
+        if not (self.temporary_staff or self.expedite_intake or self.recover_slots):
+            raise ValueError("The selected solution needs at least one operational change.")
+        return self
+
+
 class PreviewRequest(Contract):
     target: Goal
     scope: Scope
@@ -28,6 +42,7 @@ class PreviewRequest(Contract):
     baseline_version: Key
     seed: int = Field(default=74, ge=0, le=2**31 - 1)
     objective: DecisionObjective = "robust"
+    focus: PlanFocus | None = None
 
 
 class JobRequest(PreviewRequest):
@@ -183,6 +198,7 @@ class SimulationResult(Contract):
     candidates: list[PlanResult]
     rejected: list[Rejected]
     qualifying_plan_id: Key | None
+    focus_plan_id: Key | None = None
     assumptions: list[str]
     validation: str
     reverse: Reverse | None = None

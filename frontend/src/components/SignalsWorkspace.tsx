@@ -3,12 +3,13 @@ import { ArrowRight, MessageSquareText, ReceiptText, RefreshCw } from 'lucide-re
 import { number, printDate } from '../api'
 import type { Briefing, Signal } from '../types'
 
-import { solutions, solution, modeled, goalReason, type Solution } from './solutions'
+import { solutions, solution, modeled, goalReason, evidence, type Solution } from './solutions'
 
 type Actions = {
   disabled: boolean
   investigate: (signal: Signal) => void
   prevent: (signal: Signal, option: Solution) => void
+  compare: (signal: Signal) => void
   proof: (ids: string[]) => void
 }
 
@@ -24,7 +25,7 @@ function Trend({ data, proof }: { data: Briefing; proof: Actions['proof'] }) {
   const y = (v: number) => 185 - v * 167 / max
   const last = history.length - 1
   const line = (values: number[], start = 0) => values.map((v, i) => x(i + start) + ',' + y(v)).join(' ')
-  const metric = flow ? 'Incoming referrals' : 'Pending referrals'
+  const metric = flow ? 'Incoming referrals' : 'Requests still waiting'
   const receipts = data.evidence.filter(e => e.metric_id === 'signal_history').map(e => e.id)
   return <figure className="sig-chart">
     <div className="sig-line"><div className="sig-tabs">
@@ -58,7 +59,7 @@ function Trend({ data, proof }: { data: Briefing; proof: Actions['proof'] }) {
     </div>}
     <details><summary>Weekly values and forecast assumptions</summary>
       <p>Week ending {printDate(latest.end, true)} closes the observed series. The forecast uses chronological one-week tests. Historical error is a guide, with no calibrated queue interval or observed future outcomes.</p>
-      <table><thead><tr><th>Week</th><th>Intake</th><th>Visits</th><th>Pending</th></tr></thead><tbody>
+      <table><thead><tr><th>Week</th><th>Intake</th><th>Visits</th><th>Still waiting</th></tr></thead><tbody>
         {history.map(w => <tr key={w.end}><td>{printDate(w.end)}</td><td>{w.referrals}</td><td>{w.attended}</td><td>{w.pending}</td></tr>)}
         {projection.map((_, i) => <tr key={i}><td>+{i + 1} wk</td><td>{outlook?.demand[i]}</td><td>—</td><td>{outlook?.pending[i]}</td></tr>)}
       </tbody></table>
@@ -84,11 +85,11 @@ function Problem({ signal, open }: {signal: Signal; open: () => void}) {
   return <article className="problem-row"><div><small>{signal.scope_label}</small>
     <h3><button onClick={open}>{signal.title}</button></h3><p>{signal.consequence}</p></div>
     <div><strong>{measure.previous}{measure.unit} → {measure.current}{measure.unit}</strong><small>{measure.label}</small></div>
-    <div><b>{solution(solutions(signal)[0])[0]}</b><button className="text-button" onClick={open}>View solutions <ArrowRight size={15}/></button></div>
+    <div><b>{solution(solutions(signal)[0]).action}</b><button className="text-button" onClick={open}>View solutions <ArrowRight size={15}/></button></div>
   </article>
 }
 
-function ProblemDetail({signal,actions,close,factors}: {signal: Signal; factors: Signal[]; actions: Actions; close: () => void}) {
+function ProblemDetail({signal,actions,close,factors,pool}: {signal: Signal; factors: Signal[]; pool: Signal[]; actions: Actions; close: () => void}) {
   const [exploring, setExploring] = useState(!factors.length)
   const [factor, setFactor] = useState(factors[0])
   const dialog = useRef<HTMLDialogElement>(null)
@@ -111,13 +112,29 @@ function ProblemDetail({signal,actions,close,factors}: {signal: Signal; factors:
       <button disabled={actions.disabled} className="text-button" onClick={() => actions.investigate(factor)}>Ask about this pattern</button>
       <button className="button primary" onClick={() => setExploring(true)}>Explore how we can help <ArrowRight size={16}/></button>
     </div> : <>{!!factors.length && <button className="text-button" onClick={() => setExploring(false)}>Back to contributing factors</button>}
-    <h3>What could help?</h3>
-    {solutions(signal).map(key => <section key={key}>
-      {modeled(key) ? <button disabled={actions.disabled} className="button secondary" onClick={() => actions.prevent(signal,key)}>
-        {solution(key)[0]} <ArrowRight size={15}/></button> :
-        <><small>For your team to investigate</small><h4>{solution(key)[0]}</h4></>}
-      <p>{solution(key)[1]}</p>
-    </section>)}
+    <h3>What can we do about it?</h3>
+    <div className="solution-options">{solutions(signal).map(key => {
+      const info = solution(key)
+      const measures = evidence(key, signal, pool)
+      return <article className="solution-option" key={key}>
+        <header><h4>{info.action}</h4>
+          <span className="pill">{modeled(key) ? 'Can be tested in the model' : 'Needs human review'}</span></header>
+        <p>{info.meaning}</p>
+        {!!measures.length && <p className="solution-option-why">Why consider it? The records show
+          {' '}{measures.map((measure, index) => <span key={measure.label}>{index > 0 ? ' and ' : ''}
+            <b>{measure.text}</b> ({measure.label.toLowerCase()})</span>)}.</p>}
+        {!modeled(key) && info.investigation && <p className="subtle">{info.investigation}</p>}
+        {modeled(key) ? <button disabled={actions.disabled} className="button secondary"
+          onClick={() => actions.prevent(signal, key)}>Explore this solution <ArrowRight size={15}/></button> :
+          <button className="text-button" disabled={actions.disabled} onClick={() => actions.investigate(signal)}>
+            Ask the analyst about this <ArrowRight size={15}/></button>}
+      </article>
+    })}</div>
+    <div className="solution-compare">
+      <button className="button primary" disabled={actions.disabled} onClick={() => actions.compare(signal)}>
+        Compare all solutions for me <ArrowRight size={16}/></button>
+      <p className="subtle">AFTERIF searches every plan that fits the goal, budget and staffing limits, then shows the best result.</p>
+    </div>
     <details><summary>Why these options?</summary><p>{signal.summary}</p><Measures signal={signal}/>
     <p><b>If this continues</b> · {signal.consequence}</p><p>{signal.limitation}</p>
     <div className="sig-actions"><button className="text-button" onClick={() => actions.proof(signal.evidence_ids)}><ReceiptText size={16}/> Evidence</button>
@@ -162,7 +179,8 @@ export function SignalsWorkspace({ data, actions, refresh, workspace }: {
       {others.slice(0, 4).map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</section>}
     {(!!data.related.length || others.length > 4) && <details className="sig-linked"><summary>Supporting patterns and additional findings</summary>
       {[...data.related, ...others.slice(4)].map(s => <Problem signal={s} key={s.id} open={() => setFocus(s)}/>)}</details>}
-    {focus && <ProblemDetail factors={focus.id === 'pressure' ? [...data.related, ...others].filter(item => ['flow','demand','capacity','intake','source'].includes(item.id)) : []} signal={focus} actions={actions} close={() => setFocus(null)}/>}
+    {focus && <ProblemDetail factors={focus.id === 'pressure' ? [...data.related, ...others].filter(item => ['flow','demand','capacity','intake','source'].includes(item.id)) : []}
+      pool={[...data.signals, ...data.related]} signal={focus} actions={actions} close={() => setFocus(null)}/>}
     <details className="sig-linked"><summary>How Signals prioritizes findings</summary>
       <p>Overlapping queue, demand and wait findings appear together. Sustained pressure across the pool comes first,
         then deteriorating waits, demand, process delays, interruptions, source gaps and slot reuse opportunities.

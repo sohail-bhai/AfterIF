@@ -233,7 +233,7 @@ function ResultPlayback({ result, departments, autoPlay, active, goalLabel, pres
 
   return <>
     <header className="lab-heading">
-      <div><p className="lab-kicker"><BrandMark size={21} /> Simulation playback</p><h2>Parallel Futures Lab</h2>
+      <div><p className="lab-kicker"><BrandMark size={21} /> Simulation playback</p><h2>Possible futures</h2>
         {goalLabel && <p className="lab-goal">{goalLabel}</p>}</div>
       <div className="lab-actions">
         {presentationAction}
@@ -268,7 +268,7 @@ function ResultPlayback({ result, departments, autoPlay, active, goalLabel, pres
           {choice && <button className="lab-button" onClick={() => onReview('crash', choice.plan.id)}>Check longer waits <ArrowDownRight size={16} /></button>}
           <button className="lab-button filled" onClick={() =>
             onReview('brief', choice?.plan.id ?? null, scene.current?.querySelector('[data-decision-title]'))}>
-            Review decision brief <ArrowRight size={16} />
+            Review the decision <ArrowRight size={16} />
           </button>
         </div>}
       </div>
@@ -334,9 +334,9 @@ export function LabPlayback({ initialPlan, guided, departments, result, job, bus
     </button>
   </>
 
-  return <dialog ref={dialog} open className="lab-presentation" aria-label={expanded ? 'Expanded Parallel Futures lab' : undefined}
+  return <dialog ref={dialog} open className="lab-presentation" aria-label={expanded ? 'Expanded possible futures view' : undefined}
     role={expanded ? undefined : 'presentation'} onCancel={(event) => { event.preventDefault(); showPresentation(false) }}>
-    <section className="lab-panel" data-model-focus tabIndex={-1} aria-label="Parallel Futures laboratory">
+    <section className="lab-panel" data-model-focus tabIndex={-1} aria-label="Explore possible futures laboratory">
       {finished ? <Playback key={finished.id} result={finished} departments={departments} active={active}
         initialPlan={initialPlan} guided={guided} autoPlay={autoPlay && switchedRun.current !== finished.id} goalLabel={goalLabel}
         presentationAction={presentationAction} onFeaturePlan={onFeaturePlan} onReview={(view, planId, sourceTitle = null) => onReview(view, {
@@ -346,7 +346,7 @@ export function LabPlayback({ initialPlan, guided, departments, result, job, bus
         })} /> : <>
         <div className="lab-heading">
           <div><p className="lab-kicker"><span data-model-mark><BrandMark size={21} /></span> University model</p>
-            <h2>Parallel Futures Lab</h2>{goalLabel && <p className="lab-goal">{goalLabel}</p>}</div>
+            <h2>Possible futures</h2>{goalLabel && <p className="lab-goal">{goalLabel}</p>}</div>
           <div className="lab-actions">
             <span className="lab-ready" role="status"><i /> {running ? 'Testing plans now' : busy ? 'Preparing the test' :
               job?.result_id ? 'Loading test results' : 'Ready to test plans'}</span>

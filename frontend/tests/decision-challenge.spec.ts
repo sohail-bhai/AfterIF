@@ -40,12 +40,12 @@ async function prepare(page: Page, days = '20') {
   const save = captureRun(page)
   await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
   const previous = await save()
-  const lab = page.getByRole('region', { name: 'Parallel Futures laboratory' })
+  const lab = page.getByRole('region', { name: 'Explore possible futures laboratory' })
   if (previous.result.candidates.filter(({ eligible }) => eligible).length > 1) {
     await lab.getByRole('button', { name: 'Compare the plans', exact: true }).click()
     await lab.getByRole('navigation', { name: 'Playback stages' }).getByRole('button', { name: 'Decide', exact: true }).click()
   }
-  await lab.getByRole('button', { name: 'Review decision brief', exact: true }).click()
+  await lab.getByRole('button', { name: 'Review the result', exact: true }).click()
   const brief = page.getByRole('region', { name: 'Recommended intervention' })
   await expect(brief.getByRole('button', { name: 'Draft action plan' })).toBeEnabled()
   const plan = previous.result.candidates.find(({ plan }) => plan.id === previous.result.qualifying_plan_id)!
@@ -114,7 +114,7 @@ test('a lower budget preserves the previous decision and can qualify a different
   await evidence.getByRole('button', { name: 'Close evidence receipts' }).click()
 
   await page.reload()
-  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore', exact: true }).click()
   await expect(summary.getByRole('status')).toHaveText('A different plan qualifies')
   await expect(summary.getByLabel('Previous and updated projections')).toBeVisible()
   await expect(budget).toHaveValue('185000')
@@ -161,7 +161,7 @@ test('Decision Rescue connects the budget exclusion to a real recovery run and r
     if (request.method() === 'POST' && request.url().endsWith('/api/simulations/jobs')) submissions += 1
   })
   const summary = page.getByRole('region', { name: 'Decision challenge' })
-  const rescue = summary.getByRole('region', { name: 'Decision Rescue' })
+  const rescue = summary.getByRole('region', { name: 'Find a way forward' })
   const frontier = summary.getByRole('region', { name: 'Intervention frontier' })
   const assessed = frontier.getByRole('article', { name: 'Candidate details' })
 
@@ -321,7 +321,7 @@ test('the linked frontier previews affordability and restores the inspected camp
   await expect(page.getByRole('button', { name: 'Approve in demo' })).toHaveCount(0)
 
   await page.reload()
-  await page.getByRole('button', { name: 'Explore · Parallel Futures', exact: true }).click()
+  await page.getByRole('button', { name: 'Explore', exact: true }).click()
   await expect(picker).toHaveValue(plan.plan.id)
   await expect(condition).toHaveValue('normal')
   await expect(budget).toHaveValue('192250')

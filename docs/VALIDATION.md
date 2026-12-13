@@ -1,5 +1,17 @@
 # Validation · 13 December 2026
 
+## Solution-driven journey
+
+Started from `280d934` on `feat/guided-decision-journey` after confirming it was four commits ahead of `main` and level with `origin`. Preserved it as `checkpoint/pre-solution-journey` and worked on `feat/solution-driven-journey`.
+
+Recorded the broken experience first: selecting **Reuse cancelled appointments** opened **Set a goal and limits**, a broad comparison request with only a small banner naming the solution.
+
+The corrected walkthrough ran on the local API and the Vite dev server, then on the production build served by the local server. Journey A opened the capacity finding, selected cancellation recovery, confirmed the headline, the three-step mechanism, the measured 57 → 71 advance cancellations and 204 → 188 unused slots, ran the test and read the honest failure: 37.4 → 36.6 typical days and 923.6 → 900.8 requests still waiting. Journey B selected temporary staffing from the lead finding, changed the staffing rule to allow temporary cover, and read 37.4 → 19.3 typical days, 923.6 → 406.8 still waiting and 1,000 → 1,700 offered slots, with the demand check failing. Its timing comparison reported 464, 547, 629 and 1,040 modeled closing referrals for start as planned, one week later, two weeks later and no action. Journey C ran **Compare all solutions** and qualified 4 temporary staff + reuse at ₹1,92,250.
+
+Checks: all 48 backend tests passed, including three new scoped-comparison tests that prove the focused run reuses the broad run's paired futures and baseline, and that a statically excluded focus returns reasons instead of a fabricated plan. TypeScript and the Vite production build passed. The full Playwright suite passed in Edge (35 tests), including four new solution-journey tests for the selected-solution screen, the staffing mechanism and timing, the broad search, and clearing a result when the solution changes.
+
+Reviewed the 11 captured screens at 1440 × 900 in `.afterif/review`. Fixed three issues the screenshots exposed: unformatted evidence counts, a flat scheduled-slot line in the staffing reason, and a goal label long enough to overflow the expanded campus view. This is a structured walkthrough by the implementer. No first-time user has tested the build, so no independent usability claim is made.
+
 ## Guided decision journey
 
 All 45 backend tests and all 31 Chromium browser regressions passed. Ruff, TypeScript and the production build passed. Pytest reported the existing Starlette TestClient deprecation warning.

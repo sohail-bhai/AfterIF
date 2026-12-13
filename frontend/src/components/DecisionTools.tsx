@@ -104,7 +104,7 @@ export function DecisionTools({ result, reference, canRescue, resume, rescue, on
         {frontierOpen ? 'Hide cost comparison' : 'Compare cost and impact'}</button>
     </div>
     {visibleRescue && <section className="decision-rescue" id="decision-rescue" aria-labelledby="decision-rescue-title">
-      <header><h3 id="decision-rescue-title">Decision Rescue</h3>
+      <header><h3 id="decision-rescue-title">Find a way forward</h3>
         <p>Consider one change at a time. Every rerun applies the staffing limits, service and access checks, stress scenarios, and independent validation.</p>
       </header>
       <Blockers result={result} />

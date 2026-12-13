@@ -78,8 +78,12 @@ export function InterventionWindow({ result, choice, autoCompare, onEvidence }: 
         <h3>{Math.round(Math.abs(difference)) > 0
           ? <>With 20% more referrals, waiting one week could leave about {number.format(Math.round(Math.abs(difference)))} {difference > 0 ? 'more' : 'fewer'} referrals still waiting after {weeks} weeks.</>
           : <>Starting now and waiting one week give similar average queues after {weeks} weeks.</>}</h3>
-        <dl>{data.timing.slice(0, 2).map((row, index) => <div key={row.label}><dt>{index ? 'Wait one week' : 'Start now'}</dt>
-          <dd><b>{number.format(Math.round(row.outcome.pending))}</b> still waiting</dd></div>)}</dl>
+        <p className="subtle">Modeled referrals still waiting at the end of the horizon under demand +20%. Each row is the same plan with a later start.</p>
+        <dl>{data.timing.map((row) => <div key={row.label} data-baseline={row.cost === 0 || undefined}>
+          <dt>{row.label}</dt>
+          <dd><b>{number.format(Math.round(row.outcome.pending))}</b> still waiting
+            <small>{row.cost === 0 ? 'No action' : row.qualified === true ? 'Checks met' :
+              row.qualified === false ? 'A check was missed' : 'Timing only'}</small></dd></div>)}</dl>
       </div>}
       <details><summary>Explore the timeline and demand tests</summary>
       <div className="sig-tabs">

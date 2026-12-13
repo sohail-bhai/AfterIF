@@ -1,45 +1,193 @@
-import type { Signal, Plan, Goal } from '../types'
+import { number } from '../api'
+import type { Goal, GoalMetric, Plan, PlanFocus, Signal } from '../types'
 
-const options = {
-  staff: ['Add temporary counsellors', 'Extra appointment hours could help the service see more students.'],
-  reuse: ['Reuse cancelled appointments', 'Offer some appointments cancelled in advance to people already waiting.'],
-  combined: ['Try staffing and rebooking together', 'Compare adding appointments and making better use of the existing schedule.'],
-  intake: ['Process support requests faster', 'Shorten the time before a request is ready for booking.'],
-  handoff: ['Review how requests are passed on', 'Ask the source teams where requests wait for checks or information.'],
-  booking: ['Review how ready requests get booked', 'Check the handoff to scheduling and whether available times suit students.'],
-  list: ['Offer a cancellation waitlist', 'Ask waiting students whether they want to hear about an earlier appointment.'],
-  contact: ['Check how students are contacted', 'Review reminders, appointment choices and ways to rebook.'],
-} as const
-export type Solution = keyof typeof options
-export const solution = (key: Solution) => options[key]
-export const modeled = (key: Solution) => ['staff','reuse','combined','intake'].includes(key)
-export function solutions(s: Signal): Solution[] {
-  if (s.id === 'source') return ['handoff','intake']
+/**
+ * The possible operational solutions. Each one states the action, what it means, the mechanism,
+ * the plan level the model can test, and the measured evidence that made the finding appear.
+ */
+export type SolutionKey = 'staff' | 'reuse' | 'combined' | 'intake' | 'handoff' | 'booking' | 'list' | 'contact'
+export type Solution = SolutionKey
+export type SolutionInfo = {
+  action: string
+  headline: string
+  meaning: string
+  mechanism: [string, string, string]
+  focus?: PlanFocus
+  metric: GoalMetric
+  reads: string[]
+  cost?: string
+  caveat?: string
+  investigation?: string
+}
+
+const CATALOGUE: Record<SolutionKey, SolutionInfo> = {
+  reuse: {
+    action: 'Reuse cancelled appointments',
+    headline: 'Make cancelled appointments useful again.',
+    meaning: 'When a student cancels an appointment in advance, offer that slot to another eligible student who is already waiting.',
+    mechanism: ['Appointment cancelled', 'Find an eligible waiting student', 'Reuse the slot'],
+    focus: { temporary_staff: 0, expedite_intake: false, recover_slots: true },
+    metric: 'median_first_wait_days',
+    reads: ['Advance cancellations', 'Unused slots'],
+    cost: '₹9,000 to start, then ₹750 for each active week (modeled).',
+    caveat: 'Not every unused slot can be reused. Notice, eligibility and student availability decide how many cancellations can be refilled.',
+  },
+  staff: {
+    action: 'Add temporary counsellors',
+    headline: 'Bring in appointment capacity while the backlog clears.',
+    meaning: 'Hire temporary routine-appointment counsellors for the planning period. Each counsellor adds five weekday appointment slots.',
+    mechanism: ['Temporary counsellors join', 'Each adds five weekday slots', 'More students reach a first appointment'],
+    focus: { temporary_staff: 4, expedite_intake: false, recover_slots: false },
+    metric: 'median_first_wait_days',
+    reads: ['Still waiting', 'New referrals', 'Attended first visits'],
+    cost: '₹6,000 to start for each counsellor, then ₹5,500 per active week (modeled).',
+    caveat: 'Temporary staff need a permanent plan. The model assumes no permanent hiring and no overtime.',
+  },
+  combined: {
+    action: 'Try staffing and rebooking together',
+    headline: 'Add capacity and recover unused slots together.',
+    meaning: 'Hire temporary counsellors and also offer cancelled appointments to students who are already waiting.',
+    mechanism: ['Temporary counsellors join', 'Cancelled slots are offered', 'More students reach a first appointment'],
+    focus: { temporary_staff: 4, expedite_intake: false, recover_slots: true },
+    metric: 'median_first_wait_days',
+    reads: ['Still waiting', 'Advance cancellations'],
+    cost: 'Both actions are charged at their modeled rates.',
+    caveat: 'This combination costs more than either action alone. The budget check decides whether it can run.',
+  },
+  intake: {
+    action: 'Process support requests faster',
+    headline: 'Help requests reach booking sooner.',
+    meaning: 'Shorten the administrative steps between receiving a request and making it ready for booking, using the clinical schedule that already exists.',
+    mechanism: ['Request received', 'Fewer administrative days', 'Ready for booking sooner'],
+    focus: { temporary_staff: 0, expedite_intake: true, recover_slots: false },
+    metric: 'p90_wait_days',
+    reads: ['Ready to booking', 'Receipt to processing', 'Processing to ready'],
+    cost: '₹18,000 once (modeled).',
+    caveat: 'Faster intake adds no appointment slots. It can move more students into the waiting room sooner.',
+  },
+  handoff: {
+    action: 'Review how requests are passed on',
+    headline: 'Find where requests lose days between teams.',
+    meaning: 'Ask the source teams where a request waits for checks or more information before it reaches the shared appointment pool.',
+    mechanism: ['Request checked', 'Information requested', 'Unclear waiting point'],
+    metric: 'median_first_wait_days',
+    reads: ['Engineering Advising', 'Financial Aid'],
+    investigation: 'This is an operational investigation. The model cannot test a process change that has not been defined.',
+  },
+  booking: {
+    action: 'Review how ready requests get booked',
+    headline: 'Check the path from ready request to booked appointment.',
+    meaning: 'Review the handoff to scheduling and whether the offered appointment times suit students.',
+    mechanism: ['Request ready', 'Booking offered', 'First appointment booked'],
+    metric: 'p90_wait_days',
+    reads: ['Ready to booking'],
+    investigation: 'This is an operational investigation. The model cannot test a booking change that has not been defined.',
+  },
+  list: {
+    action: 'Offer a cancellation waitlist',
+    headline: 'Ask waiting students who want an earlier appointment.',
+    meaning: 'Ask waiting students whether they want to hear about an earlier appointment, so a cancelled slot can reach someone who wants it.',
+    mechanism: ['Slot becomes free', 'Student wants it earlier', 'Contact is made'],
+    metric: 'median_first_wait_days',
+    reads: ['Advance cancellations'],
+    investigation: 'This supports the slot-recovery test. On its own it is an operational task for the scheduling team.',
+  },
+  contact: {
+    action: 'Check how students are contacted',
+    headline: 'Review reminders, choices and ways to rebook.',
+    meaning: 'Review reminders, appointment choices and the ways a student can rebook, because they decide how many booked slots are used.',
+    mechanism: ['Appointment booked', 'Reminder sent', 'Student arrives or rebooks'],
+    metric: 'overdue_rate',
+    reads: ['No-shows', 'Unused slots'],
+    investigation: 'This is an operational investigation. The model cannot test a contact change that has not been defined.',
+  },
+}
+
+export const solution = (key: SolutionKey) => CATALOGUE[key]
+export const modeled = (key: SolutionKey) => !!CATALOGUE[key].focus
+
+const UNITS: Record<GoalMetric, string> = {
+  median_first_wait_days: ' days',
+  p90_wait_days: ' days',
+  backlog_end: ' referrals',
+  overdue_rate: '%',
+}
+
+/** Plain-language goal text. The metric name stays available for the evidence drawer. */
+export const GOAL_PLAIN: Record<GoalMetric, { aim: string; meaning: string; unit: string }> = {
+  median_first_wait_days: {
+    aim: 'Reduce the typical completed first-appointment wait to',
+    meaning: 'The typical wait is the middle completed wait. It is not a guarantee that every student is seen within the target.',
+    unit: 'days',
+  },
+  p90_wait_days: {
+    aim: 'Help nine in ten completed first appointments start within',
+    meaning: 'This follows the students who waited longest, not the middle of the group.',
+    unit: 'days',
+  },
+  backlog_end: {
+    aim: 'Keep requests still waiting at or below',
+    meaning: 'This counts students still waiting at the end of the test period.',
+    unit: 'referrals',
+  },
+  overdue_rate: {
+    aim: 'Limit the share of requests waiting over three weeks to',
+    meaning: 'This share uses all requests in scope as its denominator.',
+    unit: '%',
+  },
+}
+
+export const goalUnit = (metric: GoalMetric) => UNITS[metric]
+
+export function goalSentence(goal: Goal) {
+  const plain = GOAL_PLAIN[goal.metric]
+  return plain.aim + ' ' + goal.value + ' ' + plain.unit + ' within ' + goal.horizon_weeks + ' weeks'
+}
+
+/** Why the catalogue offers these solutions for this finding. */
+export function solutions(s: Signal): SolutionKey[] {
+  if (s.id === 'source') return ['handoff', 'intake']
   if (s.id === 'intake') {
-    if (s.measures[0].label === 'Ready to booking') return ['booking','reuse']
-    if (s.measures[0].label === 'Booking to first visit') return ['contact','reuse']
-    return ['handoff','intake']
+    if (s.measures[0]?.label === 'Ready to booking') return ['booking', 'reuse']
+    if (s.measures[0]?.label === 'Booking to first visit') return ['contact', 'reuse']
+    return ['handoff', 'intake']
   }
-  if (s.id === 'capacity') return ['list','contact','reuse']
-  if (s.id === 'access') return ['contact','list','reuse']
-  return ['staff','reuse','combined']
+  if (s.id === 'capacity') return ['reuse', 'list', 'contact']
+  if (s.id === 'access') return ['contact', 'list', 'reuse']
+  return ['combined', 'staff', 'reuse']
 }
-export function matches(plan: Plan, key: Solution) {
-  if (key === 'intake') return plan.expedite_intake && !plan.temporary_staff && !plan.recover_slots
-  if (key === 'reuse') return plan.recover_slots && !plan.temporary_staff && !plan.expedite_intake
-  return (key === 'staff' || key === 'combined') && !!plan.temporary_staff &&
-    !plan.expedite_intake && plan.recover_slots === (key === 'combined')
+
+export function matches(plan: Plan, key: SolutionKey) {
+  const focus = CATALOGUE[key].focus
+  return !!focus && plan.temporary_staff === focus.temporary_staff &&
+    plan.expedite_intake === focus.expedite_intake && plan.recover_slots === focus.recover_slots
 }
+
+export type Measure = { label: string; text: string; unit: string }
+
+/**
+ * Reads the measurements the backend already returned for the finding.
+ * Nothing is estimated here: a missing measurement is simply left out.
+ */
+export function evidence(key: SolutionKey, signal: Signal | null, pool: Signal[] = []): Measure[] {
+  const signals = signal ? [signal, ...pool] : pool
+  const found = (label: string) => {
+    for (const item of signals) {
+      const measure = item.measures.find((entry) => entry.label === label)
+      if (measure) return measure
+    }
+    return undefined
+  }
+  return CATALOGUE[key].reads.flatMap((label) => {
+    const measure = found(label)
+    if (!measure) return []
+    const shown = (value: number) => measure.unit === '%' ? number.format(value) + '%' : number.format(Math.round(value))
+    return [{ label, unit: measure.unit, text: shown(measure.previous) + ' → ' + shown(measure.current) + (measure.unit === '%' ? '' : measure.unit) }]
+  })
+}
+
 export function goalReason(goal: Goal | null) {
-  if (!goal) return 'Choose a service goal before testing.'
-  const aims = { median_first_wait_days: 'bring the typical completed wait down to', p90_wait_days: 'help nine in ten completed first visits happen within',
-    backlog_end: 'keep the number still waiting at or below', overdue_rate: 'limit the share still waiting over three weeks to' }
-  const unit = goal.metric === 'backlog_end' ? ' referrals' : goal.metric === 'overdue_rate' ? '%' : ' days'
-  const reason = {
-    median_first_wait_days: 'This goal uses the typical wait for a first visit in the selected records.',
-    p90_wait_days: 'This goal focuses on students who waited longest for a first visit.',
-    backlog_end: 'This would keep the waiting list from growing beyond its measured size.',
-    overdue_rate: 'This tracks students who are already waiting more than three weeks.',
-  }
-  return 'Suggested goal over ' + goal.horizon_weeks + ' weeks: ' + aims[goal.metric] + ' ' + goal.value + unit + '. ' + reason[goal.metric]
+  if (!goal) return 'The suggested service goal appears here once the finding is open.'
+  return 'Suggested service goal over ' + goal.horizon_weeks + ' weeks: ' + goalSentence(goal) + '. ' +
+    GOAL_PLAIN[goal.metric].meaning
 }

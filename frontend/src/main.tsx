@@ -9,6 +9,7 @@ import './campus.css'
 import './immersive.css'
 import './decision-tools.css'
 import './signals.css'
+import './solution.css'
 import './university.css'
 
 installTheme()

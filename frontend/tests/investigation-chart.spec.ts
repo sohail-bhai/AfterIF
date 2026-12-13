@@ -41,7 +41,7 @@ test('jump from a scoped finding to its supporting chart and keep the proof rece
 test('the campus entrance runs on a first visit and keeps the composer available', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await openWorkspace(page)
-  const preview = page.getByRole('figure', { name: 'Parallel Futures preview' })
+  const preview = page.getByRole('figure', { name: 'Possible futures preview' })
   const composer = page.getByRole('textbox', { name: 'Ask an operations question' })
   await expect(preview).toHaveAttribute('data-entrance', 'true')
   await composer.fill('Draft during entrance')

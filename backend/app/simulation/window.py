@@ -76,7 +76,7 @@ def intervention_window(repo: Repository, result: SimulationResult, plan_id: str
                              failed=failed, cost=0 if baseline else plan.modeled_cost_inr,
                              active_weeks=0 if baseline else weeks - delay - plan.lead_weeks)
 
-    timing = [row("Act now", 20, runs)]
+    timing = [row("Start as planned", 20, runs)]
     for delay in (1, 2):
         if delay + plan.lead_weeks >= weeks:
             continue

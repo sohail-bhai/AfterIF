@@ -100,6 +100,7 @@ class Work:
     scenarios: list[Scenario]
     samples: int
     input_hash: str
+    focus_id: str | None = None
 
     @property
     def screening_futures(self) -> int:
@@ -114,6 +115,11 @@ class Work:
         screening = (len(self.plans) + 1) * self.screening_futures
         independent = (self.validation_plans + 1) * len(self.scenarios) if self.validation_plans else 0
         return screening + independent
+
+
+def focuses_on(plan: Plan, focus) -> bool:
+    return (plan.temporary_staff == focus.temporary_staff and plan.expedite_intake == focus.expedite_intake
+            and plan.recover_slots == focus.recover_slots)
 
 
 def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Work:
@@ -131,6 +137,15 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
             rejected.append(Rejected(plan=plan, reasons=reasons))
         else:
             plans.append(plan)
+    # A selected solution narrows the comparison to that intervention only. The baseline stays for the paired comparison.
+    focus_id = None
+    if request.focus is not None:
+        matched = [plan for plan in options if focuses_on(plan, request.focus)]
+        if not matched:
+            raise ValueError("The selected solution is not available for this goal and horizon.")
+        focus_id = matched[0].id
+        plans = [plan for plan in plans if plan.id == focus_id]
+        rejected = [item for item in rejected if item.plan.id == focus_id]
     plans.sort(key=lambda item: (item.modeled_cost_inr, item.id))
     scenarios = request.scenario_set if parallel else [request.scenario]
     samples = request.samples_per_plan if parallel else 1
@@ -146,7 +161,7 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
     canonical.scope.excluded_department_ids = sorted(set(canonical.scope.excluded_department_ids))
     hashed = "\n".join([MODEL_VERSION, repository.dataset.content_hash, canonical.model_dump_json()])
     digest = hashlib.sha256(hashed.encode("utf-8")).hexdigest()
-    return Work(request, baseline, selected, rejected, len(plans) - len(selected), scenarios, samples, digest)
+    return Work(request, baseline, selected, rejected, len(plans) - len(selected), scenarios, samples, digest, focus_id)
 
 
 def mean_outcome(runs: list[Run]) -> Outcome:
@@ -415,6 +430,7 @@ def compare(repository: Repository, work: Work, *, progress=lambda count: None, 
     return SimulationResult(
         id=f"sim-{uuid4().hex}", target=target, baseline=baseresult, candidates=candidates,
         rejected=work.rejected, qualifying_plan_id=next((result.plan.id for result in candidates if result.eligible), None),
+        focus_plan_id=work.focus_id,
         assumptions=assumptions, validation=validation, reverse=reverse, evidence=analysis.evidence,
         projected_start=snapshot.start, projected_end=snapshot.start + timedelta(days=target.horizon_weeks * 7 - 1),
         objective=request.objective, closest_plan_id=closest[1].plan.id if closest else None,

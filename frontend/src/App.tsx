@@ -15,7 +15,7 @@ import { EvidenceDrawer, getEvidence } from './components/Evidence'
 import { Futures, SAVED_JOB, SAVED_SUBMISSION } from './components/Futures'
 import { shareLayout } from './components/labModel'
 import { Reports } from './components/Reports'
-import { goalReason, solution, type Solution } from './components/solutions'
+import { goalReason, type Solution } from './components/solutions'
 import { SignalsWorkspace } from './components/SignalsWorkspace'
 import { ConnectionDetails, UniversityOnboarding, loadProfile, PROFILE, type Profile } from './components/UniversityOnboarding'
 import type { Briefing, Signal, Answer, Conversation, Evidence, Exchange, Health, Metadata, Overview, PlanResult, Simulation, ToolStep } from './types'
@@ -24,14 +24,14 @@ type Page = 'signals' | 'overview' | 'history' | 'planning' | 'decisions' | 'rep
 const NAV = [
   { page: 'signals', title: 'Signals', short: 'Discover', Icon: Radio },
   { page: 'overview', title: 'Workspace', short: 'Understand', Icon: LayoutGrid },
-  { page: 'planning', title: 'Parallel Futures', short: 'Explore', Icon: GitFork },
+  { page: 'planning', title: 'Explore possible futures', short: 'Explore', Icon: GitFork },
   { page: 'decisions', title: 'Decisions', short: 'Decide', Icon: ClipboardCheck },
   { page: 'reports', title: 'Reports', short: 'Reports', Icon: FileText },
   { page: 'history', title: 'Investigation history', short: 'History', Icon: History },
   { page: 'methods', title: 'Data & methodology', short: 'Data', Icon: Database },
 ] as const
 const TITLES: Record<Page, string> = {
-  signals: 'Signals', overview: 'Workspace', history: 'Investigation history', planning: 'Parallel Futures',
+  signals: 'Signals', overview: 'Workspace', history: 'Investigation history', planning: 'Explore possible futures',
   decisions: 'Decisions', reports: 'Reports', methods: 'Data & methodology',
 }
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
@@ -322,7 +322,7 @@ function App() {
         </button>
         <nav className="nav-main" id="workspace-navigation" aria-label="Main navigation">
           {NAV.slice(0,4).map(({ page: name, title, short, Icon }) => <button key={name} type="button" className="nav-button"
-            aria-label={short + ' · ' + title} title={short + ' · ' + title} aria-current={page === name ? 'page' : undefined} onClick={() => showPage(name)}>
+            aria-label={name === 'planning' ? short : short + ' · ' + title} title={title} aria-current={page === name ? 'page' : undefined} onClick={() => showPage(name)}>
             <Icon size={20} strokeWidth={1.7} /><span className="nav-short" aria-hidden="true">{short}</span>
             <span className="nav-long" aria-hidden="true">{short}</span>
           </button>)}
@@ -383,16 +383,17 @@ function App() {
 
           {page === 'signals' && overview && metadata && (brief ?
             <SignalsWorkspace data={brief} actions={{ disabled: busy || simulationBusy || snapshotPending,
-              investigate: signal => fromSignal(signal, false), prevent: (signal,key) => fromSignal(signal, true,key), proof: openProof }}
+              investigate: signal => fromSignal(signal, false), prevent: (signal,key) => fromSignal(signal, true,key),
+              compare: signal => { setOption(undefined); fromSignal(signal, true) }, proof: openProof }}
               refresh={() => { setBrief(null); setSignalError(''); setOrigin(null); setDirect(false) }}
               workspace={() => showPage('overview', true)}/> :
             signalError ? <div role="alert">{signalError} <button className="text-button" onClick={() => {
               setSignalError(''); setRefresh(value => value + 1)
             }}>Retry</button></div> : <p role="status">Checking routine service records…</p>)}
-          {origin && (page === 'planning' || (page === 'overview' && !direct)) && <div className="sig-origin">
+          {origin && ((page === 'planning' && !option) || (page === 'overview' && !direct)) && <div className="sig-origin">
             <button className="text-button" onClick={() => showPage('signals', true)}>Signals</button>
             <div><b>{origin.title} · {origin.scope_label}</b>
-              {page === 'planning' && <p>{option && <strong>{solution(option)[0]}. </strong>}{goalReason(origin.context.target)} Edit the goal below, then select Explore possible futures.</p>}</div>
+              {page === 'planning' && <p>{goalReason(origin.context.target)} Check the goal and limits, then explore possible futures.</p>}</div>
             <button className="text-button" onClick={() => openProof(origin.evidence_ids)}>Signal evidence</button>
             {page === 'overview' && <button className="text-button" disabled={busy || simulationBusy || snapshotPending}
               onClick={() => {
@@ -471,7 +472,10 @@ function App() {
             ))}</div>}
           </section>}
           {overview && metadata && <div hidden={page !== 'planning'}><Futures onThread={setPlanThread} overview={overview} departments={metadata.departments}
-            solutionKey={origin && direct ? option : undefined} active={page === 'planning'} context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}
+            solutionKey={origin && direct ? option : undefined} active={page === 'planning'}
+            originSignal={direct ? origin : null} signals={brief ? [...brief.signals, ...brief.related] : []}
+            onSolution={(key) => setOption(key)} onSignals={() => showPage('signals', true)}
+            context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}
             originQuestion={direct ? undefined : selectedExchange?.question} onReturn={() => showPage('overview')}
             chatResultId={direct || scopeChanged ? null : selected?.preview_result_id ?? selected?.referenced_simulation_id} onEvidence={openProof}
             onDiscuss={(result) => {

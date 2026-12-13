@@ -4,11 +4,13 @@ from statistics import mean
 from threading import Event
 from time import sleep
 
+import pytest
+
 from app.analytics import quantile, week_scope
 from app.data.repository import Repository
 from app.schemas import Constraints, Goal, Scenario
 from app.simulation.compare import Cancelled, catalogue, compare, constant_flow_requirement, equity, prepare
-from app.simulation.contracts import JobRequest, PreviewRequest
+from app.simulation.contracts import JobRequest, PlanFocus, PreviewRequest
 from app.simulation.engine import Cohort, Run, Snapshot, Ticket, future, simulate
 from app.simulation.jobs import LocalJobs
 
@@ -86,6 +88,50 @@ def test_equity_flags_harm_and_small_samples_separately():
     plan = Run(outcome, {"eng": Cohort(80, 24, 76, 17), "arts": Cohort(12, 12, 60, 5)})
     comparison = equity([plan], [base], {"eng": "Engineering", "arts": "Arts"})
     assert [item.status for item in comparison] == ["fail", "not_assessed"]
+
+
+def test_selected_solution_narrows_the_comparison(tmp_path):
+    repo = Repository(tmp_path / "focus.sqlite3")
+    shared = dict(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),
+                  baseline_version=repo.dataset.version,
+                  constraints=Constraints(budget_inr=200_000, hiring_policy="no_permanent"))
+    scenarios = [Scenario(), Scenario(name="high_demand")]
+    focused = JobRequest(**shared, focus=PlanFocus(recover_slots=True), samples_per_plan=2, scenario_set=scenarios)
+    work = prepare(repo, focused)
+    assert [plan.id for plan in work.plans] == [next(plan.id for plan in catalogue(8) if plan.recover_slots
+                                                   and not plan.temporary_staff and not plan.expedite_intake)]
+    result = compare(repo, work)
+    assert result.focus_plan_id == work.plans[0].id
+    assert [item.plan.id for item in result.candidates] == [work.plans[0].id]
+    assert (result.candidates[0].plan.recover_slots, result.candidates[0].plan.temporary_staff) == (True, 0)
+    assert result.run_meta.planned_runs == work.planned_runs == result.run_meta.actual_runs
+    broad = compare(repo, prepare(repo, JobRequest(**shared, samples_per_plan=2, scenario_set=scenarios)))
+    assert broad.focus_plan_id is None
+    # The focused run keeps the same paired futures and baseline as the broad comparison.
+    assert [item.outcome for item in result.baseline.scenarios] == [item.outcome for item in broad.baseline.scenarios]
+    matched = next(item for item in broad.candidates if item.plan.id == result.focus_plan_id)
+    assert matched.outcome == result.candidates[0].outcome
+
+
+def test_selected_solution_reports_a_static_exclusion(tmp_path):
+    repo = Repository(tmp_path / "focus-rejected.sqlite3")
+    request = JobRequest(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),
+                         baseline_version=repo.dataset.version, constraints=Constraints(budget_inr=1_000, hiring_policy="none"),
+                         focus=PlanFocus(temporary_staff=4), samples_per_plan=2)
+    work = prepare(repo, request)
+    assert not work.plans
+    assert [item.plan.id for item in work.rejected] == [work.focus_id]
+    result = compare(repo, work)
+    assert result.focus_plan_id == work.focus_id
+    assert not result.candidates
+    assert result.rejected[0].reasons
+
+
+def test_selected_solution_needs_an_intervention(tmp_path):
+    repo = Repository(tmp_path / "focus-empty.sqlite3")
+    with pytest.raises(ValueError):
+        PreviewRequest(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),
+                       baseline_version=repo.dataset.version, focus=PlanFocus())
 
 
 def test_job_cancellation_is_persisted(tmp_path, monkeypatch):

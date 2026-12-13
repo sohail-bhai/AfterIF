@@ -54,12 +54,13 @@ When you open the app, you see:
 
 ---
 
-### Moment 2: Simulate & Stress-Test (`Parallel Futures` tab)
-You click **Set a service goal** or **Compare plans** to enter the **Parallel Futures Lab**:
+### Moment 2: Explore (`Explore` tab)
+A finding offers possible solutions. Choosing one opens a screen about that solution only: its action, how it works, the records that support it and one test button. Choosing **Compare all solutions for me** opens the broader search:
 
-1. **The Editable Decision Statement:**  
-   Instead of a complicated form, it reads like a sentence:  
-   > *"Reduce **median first wait** to **20 days** within **8 weeks**, with **₹2,00,000** and **no permanent hiring**."*
+1. **How should we test it:**  
+      Instead of a complicated form, it reads like a sentence:  
+   > *"Reduce the **typical completed first-appointment wait** to **20 days** within **8 weeks**, with **₹2,00,000** and **no additional staff**."* The screen says the budget is a demonstration figure and explains that the typical wait is the middle completed wait.  
+   The selected solution keeps its own goal, mechanism and result. Only that plan and the paired baseline are tested, so the answer never comes from an unrelated intervention.  
    Under **Advanced settings**, you can also pick stress scenarios (**Normal conditions**, **Demand +20%**, **Exam-period spike**, **Two staff unavailable**, **Combined shock**, or **Custom stress**), **Standard** vs **Deep** search, **Samples per scenario** (how many randomized futures to average), **Seed**, and **Ranking objective** (Most resilient, Lowest qualifying cost, Best target outcome, Fewest added weekly slots).
 
 2. **Test Plans → Future Explorer & the 8-Act Campus Film:**  

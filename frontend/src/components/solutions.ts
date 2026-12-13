@@ -1,5 +1,5 @@
-import { number } from '../api'
-import type { Goal, GoalMetric, Plan, PlanFocus, Signal } from '../types'
+import { number, printDate } from '../api'
+import type { Goal, GoalMetric, Outcome, Plan, PlanFocus, PlanResult, Signal, Simulation } from '../types'
 
 /**
  * The possible operational solutions. Each one states the action, what it means, the mechanism,
@@ -18,6 +18,12 @@ export type SolutionInfo = {
   cost?: string
   caveat?: string
   investigation?: string
+  /** The solution needs temporary counsellors, so the leader chooses how many. */
+  staff?: boolean
+  /** Supported setting the standard catalogue tests, shown before the run. */
+  setting?: string
+  capacity?: string
+  startNote?: string
 }
 
 const CATALOGUE: Record<SolutionKey, SolutionInfo> = {
@@ -31,6 +37,8 @@ const CATALOGUE: Record<SolutionKey, SolutionInfo> = {
     reads: ['Advance cancellations', 'Unused slots'],
     cost: '₹9,000 to start, then ₹750 for each active week (modeled).',
     caveat: 'Not every unused slot can be reused. Notice, eligibility and student availability decide how many cancellations can be refilled.',
+    setting: 'The catalogue tests recovery of 50% of eligible advance cancellations. The 25% and 75% levels exist only in the wider search.',
+    startNote: 'Recovery starts from week 2, after the scheduling team prepares the callback list.',
   },
   staff: {
     action: 'Add temporary counsellors',
@@ -42,6 +50,9 @@ const CATALOGUE: Record<SolutionKey, SolutionInfo> = {
     reads: ['Still waiting', 'New referrals', 'Attended first visits'],
     cost: '₹6,000 to start for each counsellor, then ₹5,500 per active week (modeled).',
     caveat: 'Temporary staff need a permanent plan. The model assumes no permanent hiring and no overtime.',
+    staff: true,
+    capacity: 'Each temporary counsellor adds five routine appointment slots on each weekday.',
+    startNote: 'Temporary counsellors can start from week 2, after recruitment.',
   },
   combined: {
     action: 'Try staffing and rebooking together',
@@ -53,6 +64,10 @@ const CATALOGUE: Record<SolutionKey, SolutionInfo> = {
     reads: ['Still waiting', 'Advance cancellations'],
     cost: 'Both actions are charged at their modeled rates.',
     caveat: 'This combination costs more than either action alone. The budget check decides whether it can run.',
+    staff: true,
+    setting: 'Recovery of 50% of eligible advance cancellations.',
+    capacity: 'Each temporary counsellor adds five routine appointment slots on each weekday.',
+    startNote: 'Temporary counsellors can start from week 2. Recovery starts in the same week.',
   },
   intake: {
     action: 'Process support requests faster',
@@ -64,6 +79,8 @@ const CATALOGUE: Record<SolutionKey, SolutionInfo> = {
     reads: ['Ready to booking', 'Receipt to processing', 'Processing to ready'],
     cost: '₹18,000 once (modeled).',
     caveat: 'Faster intake adds no appointment slots. It can move more students into the waiting room sooner.',
+    setting: 'The catalogue tests a 45% shorter administrative wait between receiving a request and making it ready for booking.',
+    startNote: 'This change has no recruitment lead time.',
   },
   handoff: {
     action: 'Review how requests are passed on',
@@ -163,27 +180,91 @@ export function matches(plan: Plan, key: SolutionKey) {
     plan.expedite_intake === focus.expedite_intake && plan.recover_slots === focus.recover_slots
 }
 
-export type Measure = { label: string; text: string; unit: string }
+export const STAFF_LEVELS = [1, 2, 3, 4] as const
+
+/** The exact catalogue plan a selected solution asks the model to test. */
+export function focusFor(key: SolutionKey, staff: number): PlanFocus | undefined {
+  const focus = CATALOGUE[key].focus
+  if (!focus) return undefined
+  if (!CATALOGUE[key].staff) return focus
+  return { ...focus, temporary_staff: Math.min(4, Math.max(1, Math.round(staff) || 1)) }
+}
+
+export function planFor(key: SolutionKey, staff: number, plans: Plan[]): Plan | undefined {
+  const focus = focusFor(key, staff)
+  return focus ? plans.find((plan) => plan.temporary_staff === focus.temporary_staff &&
+    plan.expedite_intake === focus.expedite_intake && plan.recover_slots === focus.recover_slots) : undefined
+}
+
+export type MeasureSource = {
+  id: string
+  title: string
+  period: string
+  scope: string
+  evidence: string[]
+}
+
+export type Measure = { label: string; text: string; unit: string; source: MeasureSource }
 
 /**
  * Reads the measurements the backend already returned for the finding.
+ * Each measurement keeps the signal it came from, so the receipt, period and scope stay correct.
  * Nothing is estimated here: a missing measurement is simply left out.
  */
 export function evidence(key: SolutionKey, signal: Signal | null, pool: Signal[] = []): Measure[] {
-  const signals = signal ? [signal, ...pool] : pool
+  const signals = signal ? [signal, ...pool.filter((item) => item.id !== signal.id)] : pool
   const found = (label: string) => {
     for (const item of signals) {
       const measure = item.measures.find((entry) => entry.label === label)
-      if (measure) return measure
+      if (measure) return { measure, item }
     }
     return undefined
   }
   return CATALOGUE[key].reads.flatMap((label) => {
-    const measure = found(label)
-    if (!measure) return []
-    const shown = (value: number) => measure.unit === '%' ? number.format(value) + '%' : number.format(Math.round(value))
-    return [{ label, unit: measure.unit, text: shown(measure.previous) + ' → ' + shown(measure.current) + (measure.unit === '%' ? '' : measure.unit) }]
+    const hit = found(label)
+    if (!hit) return []
+    const { measure, item } = hit
+    const shown = (value: number) => measure.unit === '%'
+      ? number.format(Math.round(value * 10) / 10) + '%'
+      : number.format(Math.round(value * 10) / 10) + measure.unit
+    return [{
+      label, unit: measure.unit,
+      text: shown(measure.previous) + ' → ' + shown(measure.current),
+      source: {
+        id: item.id, title: item.title, scope: item.scope_label,
+        period: printDate(item.context.scope.period.start) + '–' + printDate(item.context.scope.period.end, true),
+        evidence: item.evidence_ids,
+      },
+    }]
   })
+}
+
+export type Verdict = 'qualifies' | 'promising' | 'insufficient' | 'not_tested' | 'incomplete'
+
+export const VERDICT_LABEL: Record<Verdict, string> = {
+  qualifies: 'Qualifies', promising: 'Promising but unreliable', insufficient: 'Insufficient improvement',
+  not_tested: 'Not tested', incomplete: 'Incomplete',
+}
+
+export const ATTAINMENT_MINIMUM = 0.6
+
+export const TARGET_OUTCOME: Record<GoalMetric, keyof Outcome> = {
+  median_first_wait_days: 'final_four_week_median_days',
+  p90_wait_days: 'final_four_week_p90_days',
+  backlog_end: 'pending',
+  overdue_rate: 'overdue_rate',
+}
+
+export function aggregateMeets(result: Simulation, plan: PlanResult) {
+  const measured = plan.outcome[TARGET_OUTCOME[result.target.metric]]
+  return measured !== null && measured <= result.target.value
+}
+
+export function verdictFor(result: { run_meta: { status: string } }, plan: { eligible: boolean },
+  aggregateMeets: boolean): Verdict {
+  if (result.run_meta.status !== 'complete') return 'incomplete'
+  if (plan.eligible) return 'qualifies'
+  return aggregateMeets ? 'promising' : 'insufficient'
 }
 
 export function goalReason(goal: Goal | null) {

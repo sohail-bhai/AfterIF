@@ -14,6 +14,19 @@ def client(tmp_path):
         yield session
 
 
+def test_plan_catalogue_matches_the_tested_plan(client):
+    plans = client.get("/api/simulations/catalogue?weeks=8").json()
+    assert len(plans) == 20
+    assert plans[0]["label"] == "No action"
+    staffing = next(plan for plan in plans if plan["temporary_staff"] == 2
+                    and not plan["expedite_intake"] and not plan["recover_slots"])
+    assert staffing["modeled_cost_inr"] == 2 * (6000 + 5500 * 7)
+    assert staffing["lead_weeks"] == 1
+    recovery = next(plan for plan in plans if plan["recover_slots"] and not plan["temporary_staff"])
+    assert (recovery["recovery_pct"], recovery["modeled_cost_inr"]) == (50, 9000 + 750 * 7)
+    assert client.get("/api/simulations/catalogue?weeks=13").status_code == 422
+
+
 def question(client, message, conversation_id=None, **kwargs):
     answer = client.post("/api/chat", json={"message": message, "conversation_id": conversation_id, **kwargs})
     assert answer.status_code == 200
@@ -146,6 +159,15 @@ def test_parallel_job_cache_results_and_idempotent_local_approval(client):
     })
     assert entry.status_code == 201
     assert entry.json()["plan"]["eligible"]
+    assert entry.json()["request"].get("constraints") is None
+    revised = {"result_id": result["id"], "plan_id": result["qualifying_plan_id"],
+               "owner_role": "Wellbeing Operations Lead", "review_date": result["projected_end"]}
+    refused = client.post("/api/decisions", json={**revised, "constraints": {"budget_inr": 1_000}})
+    assert refused.status_code == 422
+    assert "budget" in refused.json()["message"].lower()
+    no_staff = client.post("/api/decisions", json={**revised, "constraints": {"hiring_policy": "none"}})
+    assert no_staff.status_code == 422
+    assert "staffing" in no_staff.json()["message"].lower()
     route = "/api/decisions/" + entry.json()["id"] + "/approve"
     first = client.post(route, json={}).json()
     assert first["state"] == "approved"

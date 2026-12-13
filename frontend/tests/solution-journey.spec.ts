@@ -78,12 +78,60 @@ test('compare all solutions runs the broad search without a selected interventio
     .getByRole('button', { name: 'View solutions' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Compare all solutions for me' }).click()
 
-  await expect(page.getByRole('heading', { name: 'Set a goal and limits' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'What would you like AFTERIF to achieve?' })).toBeVisible()
   const job = page.waitForRequest('**/api/simulations/jobs')
   await button(page, 'Explore possible futures').click()
   expect((await job).postDataJSON().focus).toBeUndefined()
   await expect(page.locator('.decision-brief')).toBeVisible({ timeout: 40000 })
   await expect(page.getByRole('region', { name: 'Explore possible futures laboratory' })).toBeVisible()
+})
+
+// P0: a failed focused solution must not displace the best qualifying plan in the broad search.
+test('the broad search presents the best qualifying plan, not the earlier failed solution', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await button(page, "Understand what’s happening").click()
+  await button(page, 'Explore how we can help').click()
+  await page.locator('.solution-option').filter({ hasText: 'Reuse cancelled appointments' })
+    .getByRole('button', { name: 'Explore this solution' }).click()
+  await button(page, 'See how much this could help').click()
+  const outcome = page.locator('.solution-outcome')
+  await expect(outcome).toBeVisible({ timeout: 30000 })
+  await expect(outcome).toContainText('Insufficient improvement')
+
+  await outcome.getByRole('button', { name: /See all tested alternatives/ }).click()
+  await expect(page.getByRole('heading', { name: 'What would you like AFTERIF to achieve?' })).toBeVisible()
+  const job = page.waitForRequest('**/api/simulations/jobs')
+  await button(page, 'Explore possible futures').click()
+  expect((await job).postDataJSON().focus).toBeUndefined()
+
+  const brief = page.locator('.decision-brief')
+  await expect(brief).toBeVisible({ timeout: 45000 })
+  await expect(brief.locator('[data-brief-title]')).toContainText('4 temporary staff + Reuse cancelled appointments')
+  await expect(brief).toContainText('Eligible for local approval')
+  await expect(brief.locator('[data-brief-title]')).not.toHaveText('Reuse cancelled appointments')
+  // The earlier focused result stays available in the decision trail.
+  await expect(page.getByRole('region', { name: 'Decision trail' })).toContainText('Reuse cancelled appointments')
+})
+
+// P0: a revised budget must mark the earlier result historical and block drafting.
+test('a revised budget blocks drafting the earlier qualifying plan', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await button(page, "Understand what’s happening").click()
+  await button(page, 'Explore how we can help').click()
+  await page.locator('.solution-option').filter({ hasText: 'Try staffing and rebooking together' })
+    .getByRole('button', { name: 'Explore this solution' }).click()
+  await button(page, 'See how much this could help').click()
+  const outcome = page.locator('.solution-outcome')
+  await expect(outcome).toBeVisible({ timeout: 30000 })
+  await expect(outcome).toContainText('Qualifies')
+  const draft = outcome.getByRole('button', { name: /Draft the action plan/ })
+  await expect(draft).toBeEnabled()
+
+  await page.getByLabel('Planning budget (INR)').fill('150000')
+  await expect(outcome).toContainText('These figures used the earlier goal or limits')
+  await expect(draft).toBeDisabled()
 })
 
 // Changing the selected solution must not leave the earlier result in place.

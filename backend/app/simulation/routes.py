@@ -5,8 +5,8 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException, Request
 
 from ..schemas import Key
-from .compare import TimeBudgetReached, compare, prepare, store_result
-from .contracts import Decision, DecisionRequest, JobRequest, JobStatus, PreviewRequest, RescueOptions, SimulationResult
+from .compare import TimeBudgetReached, catalogue, compare, prepare, store_result
+from .contracts import Decision, DecisionRequest, JobRequest, JobStatus, Plan, PreviewRequest, RescueOptions, SimulationResult
 from .jobs import Busy
 from .rescue import rescue_options
 from .window import Window, intervention_window
@@ -64,6 +64,14 @@ def cancel(request: Request, id: Key):
     return record
 
 
+@router.get("/simulations/catalogue", response_model=list[Plan])
+def plan_catalogue(weeks: int = 8):
+    """The standard catalogue the model can test, so the screen can name the exact plan and cost."""
+    if not 1 <= weeks <= 12:
+        raise HTTPException(422, "Choose a horizon between 1 and 12 weeks.")
+    return catalogue(weeks)
+
+
 @router.get("/simulations/results/{id}", response_model=SimulationResult)
 def result(request: Request, id: Key):
     return get_result(request, id)
@@ -105,6 +113,17 @@ def draft(request: Request, payload: DecisionRequest):
         raise HTTPException(422, "Choose a tested intervention from the comparison.")
     if payload.review_date < comparison.projected_start:
         raise HTTPException(422, "Choose a review date on or after the start of the planning horizon.")
+    if comparison.run_meta.status != "complete":
+        raise HTTPException(409, "This comparison did not finish. Run it again before saving a decision.")
+    budget = comparison.planning_context.constraints.budget_inr if comparison.planning_context else None
+    if budget is not None and plan.plan.modeled_cost_inr > budget:
+        raise HTTPException(422, "The revised budget no longer covers this plan. Run the comparison again.")
+    if payload.constraints is not None:
+        limits = payload.constraints
+        if limits.budget_inr is not None and plan.plan.modeled_cost_inr > limits.budget_inr:
+            raise HTTPException(422, "The revised budget does not cover this plan. Test the new limits before drafting.")
+        if limits.hiring_policy == "none" and plan.plan.temporary_staff:
+            raise HTTPException(422, "The revised staffing rule excludes this plan. Test the new limits before drafting.")
     actions = []
     if plan.plan.temporary_staff:
         actions.append(

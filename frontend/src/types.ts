@@ -303,7 +303,7 @@ export type Job = {
 export type Decision = {
   id: string
   state: 'draft' | 'approved'
-  request: { result_id: string; plan_id: string; owner_role: string; review_date: string; rationale: string }
+  request: { result_id: string; plan_id: string; owner_role: string; review_date: string; rationale: string; constraints?: Constraints | null }
   plan: PlanResult
   baseline: Outcome
   target: Goal

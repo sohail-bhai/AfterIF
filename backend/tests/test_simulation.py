@@ -113,6 +113,24 @@ def test_selected_solution_narrows_the_comparison(tmp_path):
     assert matched.outcome == result.candidates[0].outcome
 
 
+def test_deep_selected_solution_uses_the_earliest_start_variant(tmp_path):
+    repo = Repository(tmp_path / "focus-deep.sqlite3")
+    request = JobRequest(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),
+                         baseline_version=repo.dataset.version,
+                         constraints=Constraints(budget_inr=200_000, hiring_policy="no_permanent"),
+                         focus=PlanFocus(temporary_staff=2), samples_per_plan=2, search_depth="deep")
+    work = prepare(repo, request)
+    variants = [plan for plan in catalogue(8, expanded=True) if plan.temporary_staff == 2
+                and not plan.expedite_intake and not plan.recover_slots]
+    assert len(variants) > 1
+    chosen = next(plan for plan in work.plans if plan.id == work.focus_id)
+    assert chosen.lead_weeks == min(plan.lead_weeks for plan in variants)
+    assert chosen.modeled_cost_inr == max(plan.modeled_cost_inr for plan in variants)
+    result = compare(repo, work)
+    assert result.focus_plan_id == chosen.id
+    assert result.candidates[0].plan == chosen
+
+
 def test_selected_solution_reports_a_static_exclusion(tmp_path):
     repo = Repository(tmp_path / "focus-rejected.sqlite3")
     request = JobRequest(target=Goal(metric="median_first_wait_days", value=20), scope=week_scope(repo.dataset.as_of),

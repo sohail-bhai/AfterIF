@@ -40,7 +40,30 @@
 .solution-input { display: flex; align-items: baseline; gap: 8px; border-bottom: 1px solid var(--primary); padding-bottom: 4px; }
 .solution-input input { width: 100%; border: 0; background: transparent; color: var(--ink); font-size: clamp(22px, 2.1vw, 28px); font-weight: 560; letter-spacing: -.03em; padding: 0; font-variant-numeric: tabular-nums; }
 .solution-input em { font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; }
-.solution-basis { font-size: 12.5px; line-height: 1.65; max-width: 80ch; }
+.solution-basis { font-size: 12.5px; line-height: 1.65; max-width: 80ch; display: grid; gap: 6px; }
+.solution-basis p { margin: 0; }
+.solution-records { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.solution-records li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; font-size: 15px; color: var(--muted); }
+.solution-records b { color: var(--ink); font-weight: 620; font-variant-numeric: tabular-nums; }
+.solution-records .text-button { font-size: 12px; }
+.solution-trail { margin-top: 26px; display: grid; gap: 10px; }
+.solution-trail h2 { font-size: 15px; }
+.solution-trail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.solution-trail li { display: flex; justify-content: space-between; align-items: center; gap: 14px;
+  padding: 10px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.solution-trail li span { display: grid; gap: 2px; }
+.solution-trail small { color: var(--muted); font-size: 12px; }
+.solution-trail li[data-verdict="qualifies"] { border-left: 3px solid var(--success-light); }
+.solution-trail li[data-verdict="promising"] { border-left: 3px solid #c98a2e; }
+.solution-trail li[data-verdict="insufficient"] { border-left: 3px solid var(--border); }
+.outcome-attainment { margin: 4px 0 0; padding-left: 18px; font-size: 13px; color: var(--muted); }
+.outcome-attainment b { font-size: 13px; }
+.outcome-details { margin-top: 20px; border-top: 1px solid var(--border); padding-top: 12px; font-size: 12.5px; }
+.outcome-details summary { cursor: pointer; color: var(--muted); }
+.outcome-details dl { display: grid; gap: 6px; margin: 12px 0 0; }
+.outcome-details dl div { display: flex; flex-wrap: wrap; gap: 6px; }
+.outcome-details dt { color: var(--muted); min-width: 130px; }
+.outcome-details dd { margin: 0; }
 .solution-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 18px; }
 .solution-actions .button.primary { min-height: 46px; }
 .button.ghost { background: transparent; border: 1px solid transparent; color: var(--primary); padding-inline: 4px; }

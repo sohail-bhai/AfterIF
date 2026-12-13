@@ -1,5 +1,22 @@
 # Validation · 13 December 2026
 
+## Correctness audit and final journey
+
+Began from `7d5cfd6` on `feat/solution-driven-journey`, kept it as `checkpoint/pre-audit` and worked on `feat/journey-audit`. Checked each audit finding in the running build before changing code.
+
+Confirmed and fixed:
+
+1. **Broad-search selection.** `Futures.tsx` selected a plan that matched the earlier solution whenever a solution was open, so a failed cancellation plan could outrank a qualifying combined plan. A broad run now uses the backend ranking, and only a focused run may select a plan by solution identity. A new test starts from the failed cancellation test, switches to the broad search and checks that 4 temporary staff + reuse is the primary decision and the earlier result stays in the trail.
+2. **Stale approval.** The solution result had no stale guard on its draft action. `SolutionOutcome` now receives the stale flag, shows a warning and disables drafting until a new test finishes. `DecisionRequest` accepts the revised `constraints`; the server refuses a draft whose plan exceeds the revised budget (422) or needs staff the revised rule forbids (422), and refuses drafts from an unfinished comparison (409). Tested in `test_api.py` on a real qualifying run.
+3. **Evidence provenance.** Supporting measurements now keep their own signal ID, title, scope label, reporting period and receipt. Each row has a Record button that opens that exact evidence. Decimal values keep one decimal place.
+4. **Result language.** The verdict is now one of Qualifies, Promising but unreliable, Insufficient improvement, Not tested or Incomplete. The goal line says whether the average projection reaches the goal and lists the conditions that fell below 60% attainment. Seed, samples and model version moved into a "How this test was run" drawer. The earlier-test comparison uses the earlier goal's own unit.
+5. **Solution settings.** Temporary staffing has a 1–4 counsellor control. The catalogue endpoint returns the exact plan for the current horizon, so the screen shows the true modeled cost and start week before the test. The screen states the recovery percentage (50%), the intake reduction (45%), added capacity and start assumptions. Deep search keeps the earliest supported start variant for the chosen staffing count; a new backend test covers that choice.
+6. **Answer first, trail, and challenge text.** The verdict now sits above the campus playback. Completed focused tests are kept in a decision trail with their verdict and can be reopened. The +20% demand note only appears when that condition is in the test. Preview-only buttons moved into Advanced settings.
+
+Not changed in this pass, and still open: full journey persistence across a refresh (the selected solution, mode and trail are not restored), a single shared planning panel for both modes (the broad panel is new copy on the old layout), and the wider recovery and intake level controls.
+
+Checks: 50 backend tests, TypeScript, the production build and all 37 browser tests passed in Edge. Screens reviewed at 1440 × 900 and 1366 × 768 in `.afterif/review` (`21`–`26`). This is still an implementer review; no first-time user tested the build.
+
 ## Solution-driven journey
 
 Started from `280d934` on `feat/guided-decision-journey` after confirming it was four commits ahead of `main` and level with `origin`. Preserved it as `checkpoint/pre-solution-journey` and worked on `feat/solution-driven-journey`.

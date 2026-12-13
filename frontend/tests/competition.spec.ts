@@ -189,6 +189,7 @@ test('reduced-motion playback stays readable on a narrow screen and supports man
   await expect(seed).toBeFocused()
   await seed.fill('74')
   await advanced.press('Enter')
+  await page.getByText('Advanced settings', { exact: true }).click()
   await page.getByRole('button', { name: 'Preview one test', exact: true }).click()
   await expect(page.getByRole('region', { name: 'Quick preview' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Return to investigation' })).toBeVisible()

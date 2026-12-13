@@ -10,6 +10,8 @@ Intervention Window rows include label, full-horizon outcome, weekly pending (in
 
 ## One selected solution or the whole catalogue
 
+GET /api/simulations/catalogue returns the standard catalogue for a horizon. The browser uses it to name the exact plan, intensity and modeled cost before a run, so a displayed estimate cannot drift from the plan that is tested. Under deep search the catalogue adds start-time variants. A focus selects the earliest supported start among the variants with matching flags, and the result keeps that plan ID.
+
 A preview or job request may include an optional `focus` object with `temporary_staff`, `expedite_intake` and `recover_slots`. The server then evaluates the paired baseline and only the catalogue plan with that exact intervention. `SimulationResult.focus_plan_id` names the plan that was chosen, so the browser never has to infer which plan belongs to a selected solution. If the focus plan fails the static cost, staffing or lead-time checks, it appears in `rejected` with reasons and `candidates` stays empty. A focus object that matches no catalogue plan returns 422. Without `focus`, the request keeps the existing broad candidate search and `focus_plan_id` is null.
 
 | Method and path | Purpose |
@@ -24,6 +26,7 @@ A preview or job request may include an optional `focus` object with `temporary_
 | POST /api/workspace/reset | Accepts an empty JSON object and issues a fresh local workspace cookie. Existing SQLite records are retained. |
 | GET /api/conversations/{id} | Recent exchanges and context in this workspace |
 | GET /api/evidence/{id} | Receipt identified by a metric, chart, finding, or comparison |
+| GET /api/simulations/catalogue?weeks=… | The standard catalogue the model can test. Returns each plan ID, staffing count, intervention flags, intensity, modeled cost and lead time. Weeks must be 1–12 |
 | GET /api/simulations/results/{id}/window?plan_id=… | Re-evaluate a selected candidate from a completed parallel run. Returns timing and demand rows, sample count and simulation evidence. Missing comparison returns 404. Unsupported plan or version returns 422. |
 | POST /api/simulations/preview | Target, constraints, scenario, reporting scope, dataset version, seed and optional focus. One paired future |
 | POST /api/simulations/jobs | Preview fields plus scenario_set, search_depth, samples_per_plan and max_candidates. Returns HTTP 202 and actual planned work counts. With focus, only that intervention and the baseline are tested |
@@ -31,7 +34,7 @@ A preview or job request may include an optional `focus` object with `temporary_
 | POST /api/simulations/jobs/{id}/cancel | Cooperative cancellation. Send an empty JSON object |
 | GET /api/simulations/results/{id} | Baseline, matching case outcomes and weekly queues, ranked options, exclusions, proofs and run counts |
 | GET /api/simulations/results/{id}/rescue | Evidence-backed changes for a completed parallel run with zero qualifiers. Optionally accepts reference_id for an earlier result in the same workspace |
-| GET, POST /api/decisions | List local decisions or save a draft from a tested plan |
+| GET, POST /api/decisions | List local decisions or save a draft from a tested plan. The request accepts optional `constraints`; a revised budget or staffing rule that excludes the plan returns 422, and an unfinished comparison returns 409 |
 | GET /api/decisions/{id} | An immutable plan snapshot and its current audit state |
 | POST /api/decisions/{id}/approve | Approve an eligible local draft idempotently. Send an empty JSON object |
 

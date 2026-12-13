@@ -51,6 +51,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
     .getByText(/No tested plan met the goal and service limits in this preview/)).toBeVisible()
   await expect(page.getByLabel('Target (days)', { exact: true })).toHaveValue('10')
   await expect(page.getByLabel('Budget (INR)')).toHaveValue('200000')
+  await page.getByText('Advanced settings', { exact: true }).click()
   await page.getByRole('button', { name: 'Preview higher demand and fewer staff' }).click()
   await expect(page.getByLabel('Custom demand increase (%)')).toHaveValue('20')
   await page.getByRole('button', { name: 'Longer waits', exact: true }).click()
@@ -58,7 +59,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   await expect(page.getByRole('row', { name: /Custom stress/ })).toBeVisible()
 
   await page.getByLabel('Target (days)', { exact: true }).fill('35')
-  await page.getByText('Advanced settings', { exact: true }).click()
+  // Advanced settings stayed open after the preview, so the condition list is already visible.
   for (const label of ['Exam-period spike', 'Two staff unavailable', 'Combined demand and staffing shock', 'Custom stress']) {
     await page.getByRole('checkbox', { name: label, exact: true }).uncheck()
   }

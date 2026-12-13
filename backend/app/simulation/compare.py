@@ -140,7 +140,10 @@ def prepare(repository: Repository, request: PreviewRequest | JobRequest) -> Wor
     # A selected solution narrows the comparison to that intervention only. The baseline stays for the paired comparison.
     focus_id = None
     if request.focus is not None:
-        matched = [plan for plan in options if focuses_on(plan, request.focus)]
+        # Deep search adds start-time variants that share the same flags. Report the earliest supported
+        # start so the tested plan matches the intensity and cost the screen showed before the run.
+        matched = sorted((plan for plan in options if focuses_on(plan, request.focus)),
+                         key=lambda plan: (plan.lead_weeks, plan.modeled_cost_inr, plan.id))
         if not matched:
             raise ValueError("The selected solution is not available for this goal and horizon.")
         focus_id = matched[0].id

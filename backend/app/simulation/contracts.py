@@ -248,6 +248,9 @@ class DecisionRequest(Contract):
     owner_role: str = Field(min_length=3, max_length=100)
     review_date: date
     rationale: str = Field(default="", max_length=600)
+    # The limits the leader is drafting under. A revised budget or staffing rule is checked here as well
+    # as in the browser, so an out-of-date plan cannot become a decision by calling the API directly.
+    constraints: Constraints | None = None
 
 
 class Decision(Contract):

@@ -1,5 +1,11 @@
 import { number, printDate } from '../api'
-import type { Goal, GoalMetric, Outcome, Plan, PlanFocus, PlanResult, Signal, Simulation } from '../types'
+import type { Goal, GoalMetric, Outcome, Plan, PlanFocus, PlanResult, ScenarioName, Signal, Simulation } from '../types'
+
+/** The tested conditions, worded the same way on every planning screen. */
+export const SCENARIO_LABEL: Record<ScenarioName, string> = {
+  normal: 'Normal conditions', high_demand: 'Demand +20%', exams: 'Exam-period spike',
+  staff_shortage: 'Two staff unavailable', combined: 'Combined demand and staffing shock', custom: 'Custom stress',
+}
 
 /**
  * The possible operational solutions. Each one states the action, what it means, the mechanism,

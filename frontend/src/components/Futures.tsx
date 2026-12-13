@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, CircleMinus, Play, ReceiptText, Shield, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, CircleMinus, Play, ReceiptText, Shield, X } from 'lucide-react'
 import { api, number, printDate, rupees } from '../api'
 import { BrandMark } from './BrandMark'
 import { campusThumbnail } from './campus/site'
@@ -12,6 +12,7 @@ import { InterventionWindow } from './InterventionWindow'
 import { DecisionBrief } from './DecisionBrief'
 import { ChallengeComparison, ChallengeEditor, type Assumption, type AssumptionChange, type AssumptionOption, type ChallengeSource } from './DecisionChallenge'
 import { DecisionTools } from './DecisionTools'
+import { PlanningPanel } from './PlanningPanel'
 import { effectiveBudget, frontierMetrics, MAX_BUDGET_INR } from './DecisionFrontier'
 import { LabPlayback } from './LabPlayback'
 import { checkLabel, preferredPlan, shareLayout, type ReviewTransfer, type ReviewView } from './labModel'
@@ -43,6 +44,7 @@ const OBJECTIVES: Record<DecisionObjective, string> = {
 const ACTIVE = ['queued', 'running']
 export const SAVED_JOB = 'afterif-comparison-job'
 export const SAVED_SUBMISSION = 'afterif-comparison-input'
+export const SAVED_PLAN = 'afterif-planning-plan'
 
 function focusSection(element: HTMLElement | null | undefined) {
   element?.scrollIntoView({ block: 'start', behavior: 'instant' })
@@ -102,6 +104,29 @@ function spec(name: ScenarioName, form: Inputs): Scenario {
 type RunMode = 'preview' | 'parallel'
 type Submission = { id: string; context: string; form: Inputs; key: string; challenge?: ChallengeSource; focus?: PlanFocus }
 type TrailItem = { result: Simulation; key: string | null; label: string; verdict: Verdict }
+type TrailRef = { id: string; key: string | null; label: string; verdict: Verdict }
+type SavedPlan = {
+  version: string
+  context: string
+  mode: 'compare' | 'solution'
+  staff: string
+  form: Inputs
+  trail: TrailRef[]
+  result?: { id: string; key: string | null }
+}
+
+/** Restore only work that belongs to the dataset now loaded on this screen. */
+function readSavedPlan(version: string): SavedPlan | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(SAVED_PLAN) ?? 'null') as SavedPlan | null
+    if (!saved || saved.version !== version || !saved.form || typeof saved.form.value !== 'string' ||
+      typeof saved.form.weeks !== 'string' || !Array.isArray(saved.form.deepScenarios) ||
+      !Array.isArray(saved.trail) || (saved.mode !== 'compare' && saved.mode !== 'solution')) return null
+    return saved
+  } catch {
+    return null
+  }
+}
 type ChallengeRun = { source: ChallengeSource; previous?: Simulation; referenceError?: boolean; key: string }
 
 function payloadFor(form: Inputs, scope: Scope, version: string, mode: RunMode, focus?: PlanFocus) {
@@ -181,6 +206,8 @@ function changeAssumption(form: Inputs, id: Assumption, value: string): Inputs {
 type FuturesProps = {
   onThread: (summary: string) => void
   solutionKey?: Solution
+  /** The saved planning entry is still being applied, so a solution change is not a user action. */
+  restoring?: boolean
   originSignal?: Signal | null
   signals?: Signal[]
   onSolution?: (key: Solution) => void
@@ -198,8 +225,14 @@ type FuturesProps = {
   onBusyChange: (busy: boolean) => void
 }
 
-export function Futures({ onThread, solutionKey, originSignal, signals = [], onSolution, overview, departments, active, context, chatResultId, originQuestion, onReturn, onSignals, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
-  const [form, setForm] = useState<Inputs>(() => inputsFrom(context, overview.dataset.seed))
+export function Futures({ onThread, solutionKey, restoring, originSignal, signals = [], onSolution, overview, departments, active, context, chatResultId, originQuestion, onReturn, onSignals, onEvidence, onDraft, onDiscuss, onBusyChange }: FuturesProps) {
+  const scope = context?.scope ?? overview.scope
+  const version = overview.dataset.version
+  const contextKey = JSON.stringify([context ?? null, scope, version])
+  const [savedPlan] = useState(() => readSavedPlan(version))
+  const [form, setForm] = useState<Inputs>(() => savedPlan
+    ? { ...inputsFrom(context, overview.dataset.seed), ...savedPlan.form }
+    : inputsFrom(context, overview.dataset.seed))
   const [result, setResult] = useState<Simulation | null>(null)
   const [resultKey, setResultKey] = useState<string | null>(null)
   const [job, setJob] = useState<Job | null>(null)
@@ -212,14 +245,13 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
   const [playback, setPlayback] = useState<string | null>(null)
   const [challengeOpen, setChallengeOpen] = useState(false)
   const [challenge, setChallenge] = useState<ChallengeRun | null>(null)
-  const [compareAll, setCompareAll] = useState(!solutionKey)
+  const [compareAll, setCompareAll] = useState(() => savedPlan ? savedPlan.mode === 'compare' : !solutionKey)
   const [prior, setPrior] = useState<Simulation | null>(null)
   const [trail, setTrail] = useState<TrailItem[]>([])
-  const [staff, setStaff] = useState('4')
+  const [staff, setStaff] = useState(() => savedPlan?.staff ?? '4')
+  const [ready, setReady] = useState(false)
   const [cataloguePlans, setCataloguePlans] = useState<Plan[]>([])
-  const scope = context?.scope ?? overview.scope
   const scopeNames = (ids: string[]) => ids.map((id) => departments.find((department) => department.id === id)?.name ?? id).join(', ')
-  const version = overview.dataset.version
   const info = solutionKey ? solution(solutionKey) : null
   const mode: 'solution' | 'compare' = info && !compareAll ? 'solution' : 'compare'
   const focus = mode === 'solution' && solutionKey ? focusFor(solutionKey, Number(staff)) : undefined
@@ -233,8 +265,8 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
       .catch(() => { if (live) setCataloguePlans([]) })
     return () => { live = false }
   }, [mode, form.weeks])
-  const contextKey = JSON.stringify([context ?? null, scope, version])
   const previousContext = useRef(contextKey)
+  const pendingRestore = useRef<string | null>(savedPlan?.context ?? null)
   const submission = useRef<Submission | null>(null)
   const initiatedJob = useRef<string | null>(null)
   const appliedChat = useRef<string | null>(null)
@@ -255,6 +287,54 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
 
   useEffect(() => { onBusyChange(disabled) }, [disabled, onBusyChange])
 
+  // Bring back the earlier tests and the last result from this browser tab. A result is trusted only
+  // when its own run used the dataset now loaded, so old data never looks current.
+  useEffect(() => {
+    let live = true
+    async function restore() {
+      if (savedPlan) {
+        const earlier = (await Promise.all(savedPlan.trail.slice(0, 12).map(async (ref) => {
+          try {
+            const item = await api<Simulation>('/simulations/results/' + ref.id)
+            if (!live || item.run_meta.dataset_version !== version) return null
+            const plan = item.focus_plan_id ? item.candidates.find((row) => row.plan.id === item.focus_plan_id) : undefined
+            if (!plan) return null
+            return { result: item, key: ref.key, label: plan.plan.label,
+              verdict: verdictFor(item, plan, aggregateMeets(item, plan)) }
+          } catch {
+            return null
+          }
+        }))).filter((item): item is TrailItem => item !== null)
+        if (live) setTrail(earlier)
+        if (live && savedPlan.result && !sessionStorage.getItem(SAVED_JOB)) {
+          try {
+            const item = await api<Simulation>('/simulations/results/' + savedPlan.result.id)
+            if (live && item.run_meta.dataset_version === version) {
+              setResult(item)
+              setResultKey(savedPlan.result.key)
+              setSelected(item.focus_plan_id ?? preferredPlan(item)?.plan.id ?? null)
+            }
+          } catch { /* The stored result is gone, so the screen starts clean. */ }
+        }
+      }
+      if (live) setReady(true)
+    }
+    void restore()
+    return () => { live = false }
+  }, [])
+
+  useEffect(() => {
+    if (!ready) return
+    const snapshot: SavedPlan = {
+      version, context: contextKey, mode: compareAll ? 'compare' : 'solution', staff, form,
+      trail: trail.map((item) => ({ id: item.result.id, key: item.key, label: item.label, verdict: item.verdict })),
+      ...(result ? { result: { id: result.id, key: resultKey } } : {}),
+    }
+    try {
+      sessionStorage.setItem(SAVED_PLAN, JSON.stringify(snapshot))
+    } catch { /* The screen keeps working without saved state. */ }
+  }, [ready, version, contextKey, compareAll, staff, form, trail, result, resultKey])
+
   useEffect(() => {
     const previous = sessionStorage.getItem(SAVED_JOB)
     if (previous) {
@@ -262,7 +342,7 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
         const stored = JSON.parse(sessionStorage.getItem(SAVED_SUBMISSION) ?? 'null') as Submission | null
         if (stored?.id === previous) {
           submission.current = stored
-          if (stored.context === previousContext.current) setForm(stored.form)
+          if (!savedPlan && stored.context === previousContext.current) setForm(stored.form)
           if (stored.challenge) setChallenge({ source: stored.challenge, key: stored.key })
         }
       } catch {
@@ -281,7 +361,13 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
   const lastSolution = useRef<Solution | undefined>(solutionKey)
   useEffect(() => {
     if (lastSolution.current === solutionKey) return
+    const first = lastSolution.current === undefined
     lastSolution.current = solutionKey
+    if (restoring) return
+    if (first && savedPlan) {
+      setCompareAll(savedPlan.mode === 'compare')
+      return
+    }
     setCompareAll(!solutionKey)
     setResult(null)
     setJob(null)
@@ -291,7 +377,7 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
     setReviewView('brief')
     sessionStorage.removeItem(SAVED_JOB)
     sessionStorage.removeItem(SAVED_SUBMISSION)
-  }, [solutionKey])
+  }, [restoring, savedPlan, solutionKey])
 
   const missingReference = challenge && !challenge.previous ? challenge.source.resultId : null
   useEffect(() => {
@@ -310,6 +396,11 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
   useEffect(() => {
     if (previousContext.current === contextKey) return
     previousContext.current = contextKey
+    // The saved goal and budget belong to this context, so a late-loading scope must not reset them.
+    if (pendingRestore.current === contextKey) {
+      pendingRestore.current = null
+      return
+    }
     if (submission.current?.context === contextKey) {
       setForm(submission.current.form)
       return
@@ -385,6 +476,10 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
     let active = true
     const revision = runRevision.current
     api<Simulation>('/simulations/results/' + resultId).then((saved) => {
+      if (saved.run_meta.dataset_version !== version) {
+        setJob(null)
+        return
+      }
       const matching = submission.current?.id === activeId ? submission.current : null
       if (!active || revision !== runRevision.current || (appliedChat.current != null && initiatedJob.current !== activeId && !matching?.challenge)) return
       const applyResult = () => {
@@ -416,7 +511,7 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
       applyResult()
     }).catch((failure: unknown) => { if (active) setError(displayError(failure)) })
     return () => { active = false }
-  }, [activeId, resultId, solutionKey])
+  }, [activeId, resultId, solutionKey, version])
 
   function update<K extends keyof Inputs>(key: K, value: Inputs[K]) {
     setForm((old) => ({ ...old, [key]: value }))
@@ -794,89 +889,66 @@ export function Futures({ onThread, solutionKey, originSignal, signals = [], onS
             if (disclosure) disclosure.open = true
           }}>
           <fieldset disabled={disabled} className="control-fieldset">
-            <div className="decision-statement" role="group" aria-label="Editable decision statement" aria-describedby="goal-help">
-              Reduce <label className="statement-field statement-select">
-                <select aria-label="Target metric" value={form.metric} onChange={(event) => update('metric', event.target.value as GoalMetric)}>
-                  {Object.entries(METRICS).map(([key, option]) => <option key={key} value={key}>{option.label.toLowerCase()}</option>)}
-                </select><ChevronDown size={15} aria-hidden="true" />
-              </label> to <label className="statement-field statement-number" ref={goalField}>
-                <input aria-label={'Target (' + METRICS[form.metric].unit + ')'} type="number" min="0" max="50000" step="any" required value={form.value}
-                  onChange={(event) => update('value', event.target.value)} />
-                <span aria-hidden="true">{METRICS[form.metric].unit}</span>
-              </label> within <label className="statement-field statement-number">
-                <input aria-label="Time to meet goal (weeks)" type="number" min="1" max="12" required value={form.weeks}
-                  onChange={(event) => update('weeks', event.target.value)} />
-                <span aria-hidden="true">weeks</span>
-              </label>, with <label className="statement-field statement-budget">
-                <span className="statement-formatted" aria-hidden="true">{form.budget ? rupees.format(Number(form.budget)) : 'no budget cap'}</span>
-                <input aria-label="Budget (INR)" type="number" min="0" max={MAX_BUDGET_INR} placeholder="No cap" value={form.budget}
-                  onChange={(event) => update('budget', event.target.value)} />
-              </label> and <label className="statement-field statement-select">
-                <select aria-label="Hiring policy" value={form.hiring} onChange={(event) => update('hiring', event.target.value as Inputs['hiring'])}>
-                  <option value="no_permanent">no permanent hiring</option><option value="none">no additional staffing</option>
-                  <option value="any">staffing changes allowed</option>
-                </select><ChevronDown size={15} aria-hidden="true" />
-              </label>.
-            </div>
-            <p className="subtle goal-help" id="goal-help">{METRICS[form.metric].help}</p>
-            <div className="decision-toolbar">
-              <div className="selected-scenarios"><Shield size={15} />
-                <span>{form.deepScenarios.length > 0 ? form.deepScenarios.map((name) => SCENARIOS[name]).join(' · ') : 'Choose a scenario in advanced settings'}</span>
-              </div>
-              <div className="plan-actions">
-                <button className="button primary explore-button" type="submit"><span ref={launchMark}><BrandMark size={20} /></span> Explore possible futures</button>
-              </div>
-            </div>
-            <details className="plan-settings">
-              <summary>Advanced settings</summary>
-              <div className="scenarios" aria-label="Tested conditions">
-                {Object.entries(SCENARIOS).map(([key, label]) => {
-                  const scenario = key as ScenarioName
-                  return <label key={key}><input type="checkbox" checked={form.deepScenarios.includes(scenario)} onChange={(event) => {
-                    update('deepScenarios', event.target.checked ? [...form.deepScenarios, scenario] :
-                      form.deepScenarios.filter((item) => item !== scenario))
-                  }} />{label}</label>
-                })}
-              </div>
-              <div className="control-grid settings-grid">
-                <label>Search depth<select value={form.searchDepth} onChange={(event) => {
-                  const searchDepth = event.target.value as Inputs['searchDepth']
-                  setForm((old) => ({ ...old, searchDepth, maxCandidates: '', samples: searchDepth === 'standard' && Number(old.samples) > 12 ? '12' : old.samples }))
-                }}><option value="standard">Standard</option><option value="deep">Deep</option></select></label>
-                <label>Samples per scenario<input type="number" min="2" max={form.searchDepth === 'deep' ? 16 : 12} value={form.samples}
-                  onChange={(event) => update('samples', event.target.value)} /></label>
-                <label>Seed<input type="number" min="0" max="2147483647" value={form.seed}
-                  onChange={(event) => update('seed', event.target.value)} /></label>
-                <label>Maximum lead (weeks)<input type="number" min="0" max="12" placeholder="Optional" value={form.lead}
-                  onChange={(event) => update('lead', event.target.value)} /></label>
-                <label>Maximum overtime hours<input type="number" min="0" max="500" step="any" placeholder="Optional"
-                  value={form.overtime} onChange={(event) => update('overtime', event.target.value)} /></label>
-                <label>Temporary staffing cap<input type="number" min="0" max="20" placeholder="Optional"
-                  value={form.maxStaff} onChange={(event) => update('maxStaff', event.target.value)} /></label>
-                <label>Ranking objective<select value={form.objective} onChange={(event) => update('objective', event.target.value as DecisionObjective)}>
-                  {Object.entries(OBJECTIVES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                </select></label>
-                <label>Preview scenario<select value={form.scenario} onChange={(event) => update('scenario', event.target.value as ScenarioName)}>
-                  {Object.entries(SCENARIOS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-                </select></label>
-                {form.searchDepth === 'deep' && <label>Candidate cap<input type="number" min="1" max="143" placeholder="Use compute budget"
-                  value={form.maxCandidates} onChange={(event) => update('maxCandidates', event.target.value)} /></label>}
-              </div>
-              <div className="plan-actions advanced-previews">
-                <button className="button secondary" type="button" onClick={(event) => {
-                  if (event.currentTarget.form?.reportValidity()) void run('preview')
-                }}><Play size={15} /> Preview one test</button>
-                {result && <button className="button secondary break-button" type="button" onClick={breakDecision}>
-                  <Shield size={16} /> Preview higher demand and fewer staff
-                </button>}
-              </div>
-            </details>
-            {(form.scenario === 'custom' || form.deepScenarios.includes('custom')) && <div className="control-grid custom-fields">
-              <label>Custom demand increase (%)<input type="number" min="0" max="100" step="any" value={form.shockDemand}
-                onChange={(event) => update('shockDemand', event.target.value)} /></label>
-              <label>Custom staff unavailable<input type="number" min="0" max="5" value={form.shockStaff}
-                onChange={(event) => update('shockStaff', event.target.value)} /></label>
-            </div>}
+            <PlanningPanel
+              setup={{ metric: form.metric, value: form.value, weeks: form.weeks, budget: form.budget, hiring: form.hiring }}
+              onSetup={(patch) => setForm((old) => ({ ...old, ...patch }))}
+              disabled={disabled} goalRef={goalField} scenarios={form.deepScenarios}
+              basis={<>
+                <p id="goal-help">{METRICS[form.metric].help}</p>
+                <p className="subtle">The starting goal comes from the agreed wellbeing review policy.
+                  The budget is a demonstration planning figure, not a university record.</p>
+              </>}
+              actions={<button className="button primary explore-button" type="submit">
+                <span ref={launchMark}><BrandMark size={20} /></span> Explore possible futures</button>}
+              advanced={<>
+                <div className="scenarios" aria-label="Tested conditions">
+                  {Object.entries(SCENARIOS).map(([key, label]) => {
+                    const scenario = key as ScenarioName
+                    return <label key={key}><input type="checkbox" checked={form.deepScenarios.includes(scenario)} onChange={(event) => {
+                      update('deepScenarios', event.target.checked ? [...form.deepScenarios, scenario] :
+                        form.deepScenarios.filter((item) => item !== scenario))
+                    }} />{label}</label>
+                  })}
+                </div>
+                <div className="control-grid settings-grid">
+                  <label>Search depth<select value={form.searchDepth} onChange={(event) => {
+                    const searchDepth = event.target.value as Inputs['searchDepth']
+                    setForm((old) => ({ ...old, searchDepth, maxCandidates: '', samples: searchDepth === 'standard' && Number(old.samples) > 12 ? '12' : old.samples }))
+                  }}><option value="standard">Standard</option><option value="deep">Deep</option></select></label>
+                  <label>Samples per scenario<input type="number" min="2" max={form.searchDepth === 'deep' ? 16 : 12} value={form.samples}
+                    onChange={(event) => update('samples', event.target.value)} /></label>
+                  <label>Seed<input type="number" min="0" max="2147483647" value={form.seed}
+                    onChange={(event) => update('seed', event.target.value)} /></label>
+                  <label>Maximum lead (weeks)<input type="number" min="0" max="12" placeholder="Optional" value={form.lead}
+                    onChange={(event) => update('lead', event.target.value)} /></label>
+                  <label>Maximum overtime hours<input type="number" min="0" max="500" step="any" placeholder="Optional"
+                    value={form.overtime} onChange={(event) => update('overtime', event.target.value)} /></label>
+                  <label>Temporary staffing cap<input type="number" min="0" max="20" placeholder="Optional"
+                    value={form.maxStaff} onChange={(event) => update('maxStaff', event.target.value)} /></label>
+                  <label>Ranking objective<select value={form.objective} onChange={(event) => update('objective', event.target.value as DecisionObjective)}>
+                    {Object.entries(OBJECTIVES).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select></label>
+                  <label>Preview scenario<select value={form.scenario} onChange={(event) => update('scenario', event.target.value as ScenarioName)}>
+                    {Object.entries(SCENARIOS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select></label>
+                  {form.searchDepth === 'deep' && <label>Candidate cap<input type="number" min="1" max="143" placeholder="Use compute budget"
+                    value={form.maxCandidates} onChange={(event) => update('maxCandidates', event.target.value)} /></label>}
+                </div>
+                {(form.scenario === 'custom' || form.deepScenarios.includes('custom')) && <div className="control-grid custom-fields">
+                  <label>Custom demand increase (%)<input type="number" min="0" max="100" step="any" value={form.shockDemand}
+                    onChange={(event) => update('shockDemand', event.target.value)} /></label>
+                  <label>Custom staff unavailable<input type="number" min="0" max="5" value={form.shockStaff}
+                    onChange={(event) => update('shockStaff', event.target.value)} /></label>
+                </div>}
+                <div className="plan-actions advanced-previews">
+                  <button className="button secondary" type="button" onClick={(event) => {
+                    if (event.currentTarget.form?.reportValidity()) void run('preview')
+                  }}><Play size={15} /> Preview one test</button>
+                  {result && <button className="button secondary break-button" type="button" onClick={breakDecision}>
+                    <Shield size={16} /> Preview higher demand and fewer staff
+                  </button>}
+                </div>
+              </>} />
           </fieldset>
         </form>
         {error && (!challenge || updated) && <p className="inline-error plan-notice" role="alert">{error}</p>}

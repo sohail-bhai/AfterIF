@@ -1,5 +1,22 @@
 # Validation · 13 December 2026
 
+## Journey persistence and shared planning panel
+
+Worked on `feat/journey-audit` from `66a5841`. The planning screen now keeps two records in the browser tab: `afterif-planning-entry` holds the selected problem, solution, comparison mode and whether the planning screen was open; `afterif-planning-plan` holds the goal measure, goal value, horizon, planning budget, staffing rule and level, tested conditions, the decision trail and the last result.
+
+A saved result is restored only when its own run used the dataset now loaded. The saved result and each trail entry compare `run_meta.dataset_version` with the current dataset version. A completed job whose result used another version is not applied. The problem, goal and budget still restore, so the leader can test again.
+
+Both modes now render one `PlanningPanel`: the same measure, goal value, horizon, planning budget and staffing rule fields, the same labels, a tested-conditions line, one Advanced settings drawer and the same planning notes. The broad screen keeps its heading and **Explore possible futures** action. The focused screen keeps **See how much this could help**. The broad panel also shows the exact editing controls that the focused panel used, so the two screens no longer differ in what a leader can set.
+
+Checks:
+
+- TypeScript and the production Vite build passed.
+- `tests/solution-journey.spec.ts` passed in Edge (9 tests), including three new persistence tests: a refresh restores the problem, solution, goal and budget and the earlier result; a stored result is dropped when the response reports another dataset version; a refresh restores the comparison mode and the earlier tests. The dataset case changed the intercepted `run_meta.dataset_version`; it does not prove behaviour against a real dataset update.
+- The full Edge suite ran 40 tests and 39 passed. The one failure was a test still using the old `Hiring policy` label; after the selector changed to `Staffing rule`, that test passed in a separate run. The whole suite was not run again after that test-only change.
+- The 390 px competition walkthrough passed in the full run and covers the unified panel, its Advanced settings and a preview. The shared panel was not separately reviewed on a phone.
+
+Not checked: a real dataset replacement during a live session, and recovery or intake level controls, which remain open.
+
 ## Correctness audit and final journey
 
 Began from `7d5cfd6` on `feat/solution-driven-journey`, kept it as `checkpoint/pre-audit` and worked on `feat/journey-audit`. Checked each audit finding in the running build before changing code.
@@ -13,7 +30,7 @@ Confirmed and fixed:
 5. **Solution settings.** Temporary staffing has a 1–4 counsellor control. The catalogue endpoint returns the exact plan for the current horizon, so the screen shows the true modeled cost and start week before the test. The screen states the recovery percentage (50%), the intake reduction (45%), added capacity and start assumptions. Deep search keeps the earliest supported start variant for the chosen staffing count; a new backend test covers that choice.
 6. **Answer first, trail, and challenge text.** The verdict now sits above the campus playback. Completed focused tests are kept in a decision trail with their verdict and can be reopened. The +20% demand note only appears when that condition is in the test. Preview-only buttons moved into Advanced settings.
 
-Not changed in this pass, and still open: full journey persistence across a refresh (the selected solution, mode and trail are not restored), a single shared planning panel for both modes (the broad panel is new copy on the old layout), and the wider recovery and intake level controls.
+Still open after this pass: the wider recovery and intake level controls. Journey persistence and the shared planning panel were completed in the later section above.
 
 Checks: 50 backend tests, TypeScript, the production build and all 37 browser tests passed in Edge. Screens reviewed at 1440 × 900 and 1366 × 768 in `.afterif/review` (`21`–`26`). This is still an implementer review; no first-time user tested the build.
 

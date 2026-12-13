@@ -66,7 +66,7 @@ test('a source finding opens an offline investigation in its own scope', async (
   await page.keyboard.press('Escape')
   await button(page, 'Explore preventive interventions').click()
   await expect(page.locator('.plan-header')).toContainText(signal.scope_label)
-  await expect(page.getByLabel('Target (days)', {exact: true})).toHaveValue(String(signal.context.target!.value))
+  await expect(page.getByLabel('Goal value (days)', {exact: true})).toHaveValue(String(signal.context.target!.value))
 })
 
 test('the preventive goal is editable and timing uses the selected comparison', async ({page}) => {

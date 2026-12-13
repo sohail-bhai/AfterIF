@@ -65,6 +65,9 @@
 .outcome-details dt { color: var(--muted); min-width: 130px; }
 .outcome-details dd { margin: 0; }
 .solution-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; margin-top: 18px; }
+.planning-conditions { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; color: var(--muted); font-size: 12.5px; }
+.planning-conditions svg { flex: none; }
+.planning-panel .plan-settings { margin-top: 13px; }
 .solution-actions .button.primary { min-height: 46px; }
 .button.ghost { background: transparent; border: 1px solid transparent; color: var(--primary); padding-inline: 4px; }
 .button.ghost:hover:not(:disabled) { background: var(--primary-soft); }

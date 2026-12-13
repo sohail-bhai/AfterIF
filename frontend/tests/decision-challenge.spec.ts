@@ -36,7 +36,7 @@ async function prepare(page: Page, days = '20') {
   await openWorkspace(page)
   await page.getByRole('button', { name: 'Why are first appointments taking so long?', exact: true }).click()
   await page.getByRole('button', { name: 'Set a service goal', exact: true }).click()
-  await page.getByLabel('Target (days)', { exact: true }).fill(days)
+  await page.getByLabel('Goal value (days)', { exact: true }).fill(days)
   const save = captureRun(page)
   await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
   const previous = await save()
@@ -62,7 +62,7 @@ async function openChallenge(page: Page, brief: Locator, assumption: string) {
 
 test('a lower budget preserves the previous decision and can qualify a different plan', async ({ page }) => {
   const { previous, plan, brief } = await prepare(page, '40')
-  const budget = page.getByLabel('Budget (INR)', { exact: true })
+  const budget = page.getByLabel('Planning budget (INR)', { exact: true })
   await budget.fill('185000')
   await expect(page.getByRole('region', { name: 'Previous decision brief' }).getByText('Needs a new test')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Draft action plan' })).toHaveCount(0)
@@ -123,8 +123,8 @@ test('a lower budget preserves the previous decision and can qualify a different
 
 test('the default budget challenge withholds approval and preserves a review-only draft', async ({ page }) => {
   const { previous, plan, brief } = await prepare(page)
-  await expect(page.getByLabel('Time to meet goal (weeks)')).toHaveValue('8')
-  await expect(page.getByLabel('Budget (INR)')).toHaveValue('200000')
+  await expect(page.getByLabel('Time to meet the goal (weeks)')).toHaveValue('8')
+  await expect(page.getByLabel('Planning budget (INR)')).toHaveValue('200000')
   const editor = await openChallenge(page, brief, 'Reduce the available budget')
   await editor.getByLabel('New budget (₹)').fill('185000')
   const save = captureRun(page)
@@ -345,12 +345,12 @@ for (const change of [
 ]) {
   test(change.action + ' withholds stale approval and retests the same starting conditions', async ({ page }) => {
     const { previous, plan, brief } = await prepare(page)
-    if (change.input) await page.getByLabel('Target (days)', { exact: true }).fill('10')
-    else await page.getByLabel('Hiring policy', { exact: true }).selectOption('none')
+    if (change.input) await page.getByLabel('Goal value (days)', { exact: true }).fill('10')
+    else await page.getByLabel('Staffing rule', { exact: true }).selectOption('none')
     await expect(page.getByRole('region', { name: 'Previous decision brief' }).getByText('Needs a new test')).toBeVisible()
     await expect(page.getByRole('button', { name: 'Draft action plan' })).toHaveCount(0)
-    if (change.input) await page.getByLabel('Target (days)', { exact: true }).fill('20')
-    else await page.getByLabel('Hiring policy', { exact: true }).selectOption('no_permanent')
+    if (change.input) await page.getByLabel('Goal value (days)', { exact: true }).fill('20')
+    else await page.getByLabel('Staffing rule', { exact: true }).selectOption('no_permanent')
 
     const editor = await openChallenge(page, brief, change.action)
     if (change.input) await editor.getByLabel(change.input.label, { exact: true }).fill(change.input.value)

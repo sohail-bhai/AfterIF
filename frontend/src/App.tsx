@@ -12,7 +12,7 @@ import { ChartCard } from './components/Charts'
 import { Decisions, DraftDrawer } from './components/Decisions'
 import { DemoControls } from './components/DemoControls'
 import { EvidenceDrawer, getEvidence } from './components/Evidence'
-import { Futures, SAVED_JOB, SAVED_SUBMISSION } from './components/Futures'
+import { Futures, SAVED_JOB, SAVED_PLAN, SAVED_SUBMISSION } from './components/Futures'
 import { shareLayout } from './components/labModel'
 import { Reports } from './components/Reports'
 import { goalReason, type Solution } from './components/solutions'
@@ -37,6 +37,20 @@ const TITLES: Record<Page, string> = {
 const METRIC_ICONS = [Clock3, ClipboardCheck, ArrowDownToLine, UsersRound]
 const CHAT_KEY = 'afterif-conversation'
 const OFFLINE_KEY = 'afterif-offline-analyst'
+const ENTRY_KEY = 'afterif-planning-entry'
+
+type PlanningEntry = { version: string; origin: Signal | null; option?: Solution; direct: boolean; page: 'planning' | null }
+
+/** The problem and selected solution that the planning screen was working on in this tab. */
+function readEntry(): PlanningEntry | null {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(ENTRY_KEY) ?? 'null') as PlanningEntry | null
+    if (!saved || typeof saved.version !== 'string' || typeof saved.direct !== 'boolean') return null
+    return saved
+  } catch {
+    return null
+  }
+}
 
 function App() {
   const [auditThread, setAuditThread] = useState('')
@@ -49,6 +63,8 @@ function App() {
   const [origin, setOrigin] = useState<Signal | null>(null)
   const [option,setOption] = useState<Solution | undefined>()
   const [direct, setDirect] = useState(false)
+  const [entry, setEntry] = useState<PlanningEntry | null>(readEntry)
+  const [restoring, setRestoring] = useState(() => readEntry() !== null)
   const [navExpanded, setNavExpanded] = useState(false)
   const [operationalOpen, setOperationalOpen] = useState(false)
   const [overview, setOverview] = useState<Overview | null>(null)
@@ -142,6 +158,33 @@ function App() {
     })
     return () => { active = false }
   }, [health, weeks, department, retry])
+
+  // Restore the problem, solution and planning screen only when the dataset still matches the save.
+  useEffect(() => {
+    if (!entry || !overview || !profile) return
+    setEntry(null)
+    setRestoring(false)
+    if (entry.version !== overview.dataset.version) {
+      sessionStorage.removeItem(ENTRY_KEY)
+      return
+    }
+    setOrigin(entry.origin)
+    setOption(entry.option)
+    setDirect(entry.direct)
+    if (entry.page === 'planning') {
+      nextScroll.current = 0
+      setPage('planning')
+    }
+  }, [entry, overview, profile])
+
+  useEffect(() => {
+    if (!overview) return
+    const saved: PlanningEntry = { version: overview.dataset.version, origin, option, direct,
+      page: page === 'planning' ? 'planning' : null }
+    try {
+      sessionStorage.setItem(ENTRY_KEY, JSON.stringify(saved))
+    } catch { /* The workspace still works without saved navigation. */ }
+  }, [overview, origin, option, direct, page])
 
   useEffect(() => {
     if (!traceId) return
@@ -264,7 +307,7 @@ function App() {
     setResetError('')
     try {
       await api('/workspace/reset', { method: 'POST', body: '{}' })
-      for (const key of [CHAT_KEY, SAVED_JOB, SAVED_SUBMISSION]) sessionStorage.removeItem(key)
+      for (const key of [CHAT_KEY, SAVED_JOB, SAVED_SUBMISSION, SAVED_PLAN, ENTRY_KEY]) sessionStorage.removeItem(key)
       window.location.assign('/')
     } catch (error) {
       setResetError(error instanceof Error ? error.message : 'The demo session could not be reset.')
@@ -472,7 +515,7 @@ function App() {
             ))}</div>}
           </section>}
           {overview && metadata && <div hidden={page !== 'planning'}><Futures onThread={setPlanThread} overview={overview} departments={metadata.departments}
-            solutionKey={origin && direct ? option : undefined} active={page === 'planning'}
+            solutionKey={origin && direct ? option : undefined} restoring={restoring} active={page === 'planning'}
             originSignal={direct ? origin : null} signals={brief ? [...brief.signals, ...brief.related] : []}
             onSolution={(key) => setOption(key)} onSignals={() => showPage('signals', true)}
             context={direct && origin ? origin.context : planningContext} onBusyChange={setSimulationBusy}

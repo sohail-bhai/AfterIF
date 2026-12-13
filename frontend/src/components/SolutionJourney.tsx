@@ -1,9 +1,10 @@
-import { useRef, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowRight, Check, ChevronDown, CircleAlert, FileText, FlaskConical, ReceiptText, ShieldCheck, Sparkles } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { ArrowLeft, ArrowRight, Check, CircleAlert, FileText, FlaskConical, ReceiptText, ShieldCheck, Sparkles } from 'lucide-react'
 import { number, printDate, rupees } from '../api'
 import { checkLabel } from './labModel'
+import { PlanningPanel } from './PlanningPanel'
 import {
-  ATTAINMENT_MINIMUM, GOAL_PLAIN, STAFF_LEVELS, VERDICT_LABEL, evidence, goalSentence, verdictFor,
+  ATTAINMENT_MINIMUM, GOAL_PLAIN, SCENARIO_LABEL, VERDICT_LABEL, evidence, goalSentence, verdictFor,
   type SolutionInfo, type SolutionKey,
 } from './solutions'
 import type { GoalMetric, Job, Outcome, Plan, PlanResult, ScenarioName, Signal, Simulation } from '../types'
@@ -15,11 +16,6 @@ export type SolutionSetup = {
   budget: string
   hiring: 'no_permanent' | 'any' | 'none'
   staff: string
-}
-
-const SCENARIO_LABEL: Record<string, string> = {
-  normal: 'Normal conditions', high_demand: 'Demand +20%', exams: 'Exam-period spike',
-  staff_shortage: 'Two staff unavailable', combined: 'Combined demand and staffing shock', custom: 'Custom stress',
 }
 
 const MEASURE_HEADLINE: Record<SolutionKey, keyof Outcome> = {
@@ -52,17 +48,6 @@ function JourneyRail({ stage }: { stage: number }) {
   </ol>
 }
 
-export function ChangeMeasure({ value, onChange }: { value: GoalMetric; onChange: (metric: GoalMetric) => void }) {
-  return <label className="measure-choice">Measure the goal with
-    <select value={value} onChange={(event) => onChange(event.target.value as GoalMetric)}>
-      <option value="median_first_wait_days">Typical completed first-appointment wait</option>
-      <option value="p90_wait_days">Wait for the students who waited longest</option>
-      <option value="backlog_end">Requests still waiting at the end</option>
-      <option value="overdue_rate">Share of requests waiting over three weeks</option>
-    </select><ChevronDown size={14} aria-hidden="true" />
-  </label>
-}
-
 export function SolutionJourney({ info, planKey, signal, pool, setup, onSetup, onTest, onCompareAll, onSwitch, onEvidence, disabled, running, job, scenarios, advanced, notice, plan }: {
   info: SolutionInfo
   planKey: SolutionKey
@@ -82,11 +67,8 @@ export function SolutionJourney({ info, planKey, signal, pool, setup, onSetup, o
   notice?: string
   plan?: Plan | null
 }) {
-  const [basic, setBasic] = useState(false)
-  const goalField = useRef<HTMLInputElement>(null)
   const measures = evidence(planKey, signal, pool)
   const plain = GOAL_PLAIN[setup.metric]
-  const aim = plain.aim
   const steps = info.mechanism
   const screening = job?.screening_futures ?? null
   const stage = !job ? 'Preparing the current waiting list'
@@ -136,62 +118,32 @@ export function SolutionJourney({ info, planKey, signal, pool, setup, onSetup, o
     <section className="solution-setup" aria-labelledby="solution-setup-title">
       <div className="solution-setup-head"><h2 id="solution-setup-title">How should we test it?</h2>
         <span className="pill">Suggested defaults · editable</span></div>
-      <div className="solution-fields">
-        <label className="solution-field"><span>{aim}</span>
-          <span className="solution-input"><input ref={goalField} aria-label={'Goal value (' + plain.unit + ')'} type="number" min="0"
-            max="50000" step="any" required value={setup.value} disabled={disabled}
-            onChange={(event) => onSetup({ value: event.target.value })} /><em>{plain.unit}</em></span>
-        </label>
-        <label className="solution-field"><span>within</span>
-          <span className="solution-input"><input aria-label="Time to meet the goal (weeks)" type="number" min="1" max="12" required
-            value={setup.weeks} disabled={disabled} onChange={(event) => onSetup({ weeks: event.target.value })} /><em>weeks</em></span>
-        </label>
-        <label className="solution-field"><span>with a planning budget of
-          {' '}{setup.budget ? rupees.format(Number(setup.budget)) : 'no cap'}</span>
-          <span className="solution-input"><input aria-label="Planning budget (INR)" type="number" min="0" max="10000000"
-            required value={setup.budget} disabled={disabled} onChange={(event) => onSetup({ budget: event.target.value })} /><em>INR</em></span>
-        </label>
-        <label className="solution-field"><span>and</span>
-          <select aria-label="Staffing rule" value={setup.hiring} disabled={disabled}
-            onChange={(event) => onSetup({ hiring: event.target.value as SolutionSetup['hiring'] })}>
-            <option value="no_permanent">no permanent hiring</option>
-            <option value="none">no additional staff</option>
-            <option value="any">staffing changes allowed</option>
-          </select>
-        </label>
-        {info.staff && <label className="solution-field"><span>Temporary counsellors</span>
-          <select aria-label="Temporary counsellors" value={setup.staff} disabled={disabled}
-            onChange={(event) => onSetup({ staff: event.target.value })}>
-            {STAFF_LEVELS.map((level) => <option key={level} value={String(level)}>
-              {level} counsellor{level === 1 ? '' : 's'}</option>)}
-          </select></label>}
-      </div>
-      <div className="solution-basis">
-        <p>{plain.meaning}</p>
-        {info.capacity && <p>{info.capacity}</p>}
-        {info.setting && <p>{info.setting}</p>}
-        {info.startNote && <p>{info.startNote}</p>}
-        {plan && <p><b>Exact plan to test · {plan.label}.</b> Modeled cost {rupees.format(plan.modeled_cost_inr)} over
-          {setup.weeks} weeks, starting {plan.lead_weeks ? 'week ' + (plan.lead_weeks + 1) : 'in week 1'}.</p>}
-        <p className="subtle">The suggested goal comes from the agreed wellbeing review policy.
-          The budget is a demonstration planning figure, not a university record.</p>
-      </div>
+      <PlanningPanel setup={setup} onSetup={onSetup} disabled={disabled}
+        staff={info.staff ? { value: setup.staff, onChange: (value) => onSetup({ staff: value }) } : undefined}
+        basis={<>
+          <p>{plain.meaning}</p>
+          {info.capacity && <p>{info.capacity}</p>}
+          {info.setting && <p>{info.setting}</p>}
+          {info.startNote && <p>{info.startNote}</p>}
+          {plan && <p><b>Exact plan to test · {plan.label}.</b> Modeled cost {rupees.format(plan.modeled_cost_inr)} over
+            {setup.weeks} weeks, starting {plan.lead_weeks ? 'week ' + (plan.lead_weeks + 1) : 'in week 1'}.</p>}
+          <p className="subtle">The suggested goal comes from the agreed wellbeing review policy.
+            The budget is a demonstration planning figure, not a university record.</p>
+        </>}
+        scenarios={scenarios}
+        actions={<>
+          <button type="button" className="button primary" onClick={onTest} disabled={disabled || staffBlocked}>
+            <FlaskConical size={17} /> {running ? 'Testing this solution…' : 'See how much this could help'} <ArrowRight size={16} />
+          </button>
+          <button type="button" className="button ghost" onClick={onCompareAll}>
+            Compare all solutions for me <ArrowRight size={16} /></button>
+        </>}
+        advanced={advanced} />
       {staffBlocked && <p className="plan-callout warning" role="status">
         This solution needs temporary staffing, but your rule says no additional staff. The model would exclude it before testing.
         {' '}<button type="button" className="text-button" disabled={disabled} onClick={() => onSetup({ hiring: 'no_permanent' })}>
           Allow temporary staffing to test this solution</button>
       </p>}
-      <div className="solution-actions">
-        <button type="button" className="button primary" onClick={onTest} disabled={disabled || staffBlocked}>
-          <FlaskConical size={17} /> {running ? 'Testing this solution…' : 'See how much this could help'} <ArrowRight size={16} />
-        </button>
-        <button type="button" className="text-button" onClick={() => setBasic(!basic)} aria-expanded={basic}>
-          {basic ? 'Hide advanced settings' : 'Advanced settings'}</button>
-        <button type="button" className="button ghost" onClick={onCompareAll}>
-          Compare all solutions for me <ArrowRight size={16} /></button>
-      </div>
-      {basic && <div className="solution-advanced">{advanced}
-        <ChangeMeasure value={setup.metric} onChange={(metric) => onSetup({ metric })} /></div>}
       {running && <div className="solution-progress" role="status" aria-live="polite">
         <p><span className="spinner" /> {stage}{job ? ' · ' + job.processed + ' of ' + job.total_planned + ' modeled runs' : '…'}</p>
         <progress max={job?.total_planned ?? 1} value={job?.processed ?? 0} />

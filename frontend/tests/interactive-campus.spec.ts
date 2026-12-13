@@ -168,7 +168,7 @@ test('a ten-day goal with no qualifying plan leads back to the editable goal', a
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await openWorkspace(page)
   await page.getByRole('button', { name: 'Explore', exact: true }).click()
-  const goal = page.getByLabel('Target (days)', { exact: true })
+  const goal = page.getByLabel('Goal value (days)', { exact: true })
   await goal.fill('10')
   const saved = page.waitForResponse((response) => response.ok() && /\/api\/simulations\/results\//.test(response.url()))
   await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
@@ -187,7 +187,7 @@ test('a ten-day goal with no qualifying plan leads back to the editable goal', a
   await brief.getByRole('button', { name: 'Edit goal and limits' }).click()
   await expect(goal).toBeFocused()
   await expect(goal).toHaveValue('10')
-  await expect(page.getByLabel('Budget (INR)')).toHaveValue('200000')
+  await expect(page.getByLabel('Planning budget (INR)')).toHaveValue('200000')
 })
 
 test('two qualifying plans stay available until the leader chooses one', async ({ page }) => {
@@ -198,7 +198,7 @@ test('two qualifying plans stay available until the leader chooses one', async (
   await openWorkspace(page)
   await page.getByRole('button', { name: 'Why are first appointments taking so long?' }).click()
   await page.getByRole('button', { name: 'Set a service goal' }).click()
-  await page.getByLabel('Target (days)', { exact: true }).fill('40')
+  await page.getByLabel('Goal value (days)', { exact: true }).fill('40')
   const saved = page.waitForResponse((response) => response.ok() && /\/api\/simulations\/results\//.test(response.url()))
   await page.getByRole('button', { name: 'Explore possible futures', exact: true }).click()
   const result = await (await saved).json() as Simulation
@@ -222,6 +222,6 @@ test('two qualifying plans stay available until the leader chooses one', async (
   await expect(page.getByRole('heading', { name: 'Why are first appointments taking so long?' })).toBeVisible()
   await page.getByRole('button', { name: 'Explore', exact: true }).click()
   await expect(brief.getByRole('heading', { name: alternative.plan.label })).toBeVisible()
-  await expect(page.getByLabel('Target (days)', { exact: true })).toHaveValue('40')
+  await expect(page.getByLabel('Goal value (days)', { exact: true })).toHaveValue('40')
   expect(jobs).toBe(1)
 })

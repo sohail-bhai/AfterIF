@@ -49,8 +49,8 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   await expect(page.getByRole('heading', { name: 'Quick preview', exact: true })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Quick preview' })
     .getByText(/No tested plan met the goal and service limits in this preview/)).toBeVisible()
-  await expect(page.getByLabel('Target (days)', { exact: true })).toHaveValue('10')
-  await expect(page.getByLabel('Budget (INR)')).toHaveValue('200000')
+  await expect(page.getByLabel('Goal value (days)', { exact: true })).toHaveValue('10')
+  await expect(page.getByLabel('Planning budget (INR)')).toHaveValue('200000')
   await page.getByText('Advanced settings', { exact: true }).click()
   await page.getByRole('button', { name: 'Preview higher demand and fewer staff' }).click()
   await expect(page.getByLabel('Custom demand increase (%)')).toHaveValue('20')
@@ -58,7 +58,7 @@ test('evidence-led investigation, paired stress tests, and persistent local appr
   await page.getByText('Metrics by scenario', { exact: true }).click()
   await expect(page.getByRole('row', { name: /Custom stress/ })).toBeVisible()
 
-  await page.getByLabel('Target (days)', { exact: true }).fill('35')
+  await page.getByLabel('Goal value (days)', { exact: true }).fill('35')
   // Advanced settings stayed open after the preview, so the condition list is already visible.
   for (const label of ['Exam-period spike', 'Two staff unavailable', 'Combined demand and staffing shock', 'Custom stress']) {
     await page.getByRole('checkbox', { name: label, exact: true }).uncheck()
@@ -130,7 +130,7 @@ test('multi-measure investigation opens the evidence canvas and carries a compar
   await composer.fill('Can we reduce the median first wait to 18 days in 8 weeks with a budget under ₹1 lakh?')
   await composer.press('Enter')
   await page.getByRole('button', { name: 'Compare plans' }).last().click()
-  await expect(page.getByLabel('Budget (INR)')).toHaveValue('100000')
+  await expect(page.getByLabel('Planning budget (INR)')).toHaveValue('100000')
   await page.getByRole('button', { name: 'Ask about the overall comparison' }).click()
   await expect(page.getByText(/Effectiveness · (pass|fail)/).last()).toBeVisible()
   await expect(page.getByLabel('Conversation context').getByText(/Budget/)).toBeVisible()
@@ -209,7 +209,7 @@ test('the keyboard composer grows and keeps draft and evidence context across na
 
   await page.getByRole('button', { name: 'Set a service goal' }).click()
   await expect(page.locator('[data-planning-question]')).toHaveText('Why are first appointments taking so long?')
-  await expect(page.getByLabel('Hiring policy')).toHaveValue('no_permanent')
+  await expect(page.getByLabel('Staffing rule')).toHaveValue('no_permanent')
   await page.getByRole('button', { name: 'Return to investigation' }).click()
   await expect(page.getByRole('heading', { name: 'Why are first appointments taking so long?' })).toBeVisible()
   await expect(composer).toHaveValue('An unsent follow-up')

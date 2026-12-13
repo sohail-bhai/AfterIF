@@ -147,3 +147,71 @@ test('switching the selected solution clears the earlier result before a new tes
   await expect(page.getByRole('heading', { name: 'Bring in appointment capacity while the backlog clears.' })).toBeVisible()
   await expect(page.locator('.solution-outcome')).toHaveCount(0)
 })
+
+async function exploreReuse(page: Page) {
+  await page.locator('.problem-row').filter({ hasText: 'Cancelled appointments could help students waiting' })
+    .getByRole('button', { name: 'View solutions' }).click()
+  await page.getByRole('dialog').locator('.solution-option').first().getByRole('button', { name: 'Explore this solution' }).click()
+  await expect(page.getByRole('heading', { name: 'Make cancelled appointments useful again.' })).toBeVisible()
+}
+
+// Persistence: a refresh keeps the problem, solution, goal and budget in this tab.
+test('a refresh restores the selected problem, solution, goal and budget', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await exploreReuse(page)
+  await page.getByLabel('Goal value (days)').fill('21')
+  await page.getByLabel('Planning budget (INR)').fill('150000')
+  await button(page, 'See how much this could help').click()
+  await expect(page.locator('.solution-outcome')).toBeVisible({ timeout: 30000 })
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Make cancelled appointments useful again.' })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByLabel('Goal value (days)')).toHaveValue('21')
+  await expect(page.getByLabel('Planning budget (INR)')).toHaveValue('150000')
+  await expect(page.locator('.solution-origin')).toContainText('Cancelled appointments')
+  await expect(page.locator('.solution-outcome')).toBeVisible({ timeout: 20000 })
+})
+
+// Persistence: a stored result from another dataset must not look current.
+test('a saved result is dropped when the dataset changed', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await exploreReuse(page)
+  await page.getByLabel('Goal value (days)').fill('21')
+  await button(page, 'See how much this could help').click()
+  await expect(page.locator('.solution-outcome')).toBeVisible({ timeout: 30000 })
+
+  await page.route('**/api/simulations/results/*', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    body.run_meta.dataset_version = 'changed-dataset'
+    await route.fulfill({ response, json: body })
+  })
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Make cancelled appointments useful again.' })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByLabel('Goal value (days)')).toHaveValue('21')
+  await expect(page.locator('.solution-outcome')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Decision trail' })).toHaveCount(0)
+})
+
+// Persistence: the comparison mode and the earlier tests survive a refresh.
+test('a refresh restores the comparison mode and the decision trail', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await openSignals(page)
+  await exploreReuse(page)
+  await button(page, 'See how much this could help').click()
+  const outcome = page.locator('.solution-outcome')
+  await expect(outcome).toBeVisible({ timeout: 30000 })
+  await outcome.getByRole('button', { name: /See all tested alternatives/ }).click()
+  await expect(page.getByRole('heading', { name: 'What would you like AFTERIF to achieve?' })).toBeVisible()
+  await button(page, 'Explore possible futures').click()
+  await expect(page.locator('.decision-brief')).toBeVisible({ timeout: 45000 })
+  await expect(page.getByRole('region', { name: 'Decision trail' })).toContainText('Reuse cancelled appointments')
+
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'What would you like AFTERIF to achieve?' })).toBeVisible({ timeout: 15000 })
+  await expect(page.getByRole('region', { name: 'Decision trail' })).toContainText('Reuse cancelled appointments')
+  await expect(page.locator('.decision-brief')).toBeVisible({ timeout: 20000 })
+})
+
